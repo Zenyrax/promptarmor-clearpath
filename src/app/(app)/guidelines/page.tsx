@@ -32,7 +32,7 @@ async function Guidelines() {
       <p className="mt-1 text-sm text-zinc-600">
         {canManage
           ? "Compliance's guidance for each product, visible to marketers and guides the automated review process."
-          : "Compliance guidelines for each product."}
+          : "Compliance guidelines from the compliance team for each product."}
       </p>
 
       {canManage && <AddGuidelineForm />}

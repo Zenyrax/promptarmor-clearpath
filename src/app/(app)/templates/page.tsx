@@ -33,7 +33,7 @@ async function Templates() {
       <p className="mt-1 text-sm text-zinc-600">
         {canManage
           ? "Pre-written copy for each product that marketers can use."
-          : "Pre-written copy for each product."}
+          : "Pre-written copy from the compliance team for each product."}
       </p>
 
       {canManage && <AddTemplateForm />}
