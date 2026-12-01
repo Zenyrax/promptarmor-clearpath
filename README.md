@@ -224,7 +224,8 @@ Requests created before this existed show "Not set".
 
 Products are data, not code. Compliance manages them on `/products`: add a
 product (name and optional description), rename it, and archive or restore
-it. Each product's page (`/products/<id>`) holds its **guidelines** and
+it. The list shows ten products a page, active first, with a search on name
+and description. Each product's page (`/products/<id>`) holds its **guidelines** and
 **templates**, which compliance adds, edits and removes there. Launching a new
 product line therefore needs no developer: create it, write its guidance and
 templates, and marketers can submit for it straight away, with the automated
@@ -301,7 +302,7 @@ period, and taking over a claim restarts its review time.
 | `POST /api/ai-checks` | marketer | Run the AI pre-check on material about to be submitted |
 | `GET /api/notifications` | signed in | Your own notifications (`?status=open` for unacknowledged only) |
 | `PATCH /api/notifications/[id]` | the recipient | Set `status` to `acknowledged` or `deleted` |
-| `GET /api/products` | signed in | Every product with its guideline, template and open request counts |
+| `GET /api/products` | signed in | A page of products (`?q=` search, `?page=`) with guideline, template and open request counts, plus `total`, `page` and `pageCount` |
 | `POST /api/products` | compliance | Create a product (`name`, optional `description`) |
 | `GET /api/products/[id]` | signed in | One product with its guidelines and templates |
 | `PATCH /api/products/[id]` | compliance | Change `name` or `description`, or set `archived` |

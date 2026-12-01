@@ -5,6 +5,7 @@ import {
   DuplicateProductNameError,
   createProduct,
   listProductsWithCounts,
+  parseProductSearch,
 } from "@/lib/products";
 import {
   DUPLICATE_NAME_MESSAGE,
@@ -13,13 +14,16 @@ import {
 } from "@/lib/product-validation";
 
 /**
- * Every product, active first, with how many guidelines, templates and open
- * requests each has. Readable by both roles.
+ * One page of products, active first, with how many guidelines, templates
+ * and open requests each has; `?q=` searches name and description, `?page=`
+ * picks the page. Readable by both roles.
  */
-export async function GET() {
+export async function GET(request: Request) {
   const { error } = await authenticateRequest();
   if (error) return error;
-  return Response.json({ products: await listProductsWithCounts() });
+  const params = new URL(request.url).searchParams;
+  const search = parseProductSearch((name) => params.get(name) ?? undefined);
+  return Response.json(await listProductsWithCounts(search));
 }
 
 const createSchema = z.object({

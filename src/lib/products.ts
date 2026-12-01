@@ -56,6 +56,23 @@ export const PRODUCTS_PER_PAGE = 10;
 
 export const MAX_PRODUCT_SEARCH_LENGTH = 100;
 
+/** Products whose name or description contains `q`, ignoring case. */
+function matchesSearch(q: string | undefined) {
+  if (!q) return undefined;
+  // Escape LIKE wildcards so the search text is matched literally.
+  const pattern = `%${q.replace(/[\\%_]/g, "\\$&")}%`;
+  return or(
+    ilike(products.name, pattern),
+    ilike(products.description, pattern),
+  );
+}
+
+/** Clamps a requested page to 1..pageCount for `total` products. */
+function pageOf(requested: number, total: number) {
+  const pageCount = Math.max(1, Math.ceil(total / PRODUCTS_PER_PAGE));
+  return { page: Math.min(Math.max(1, requested), pageCount), pageCount };
+}
+
 /**
  * One page of the products still offered, oldest first, optionally narrowed
  * to those whose name or description contains `q` (ignoring case). A page
@@ -65,23 +82,13 @@ export async function searchActiveProducts(options: {
   q?: string;
   page: number;
 }) {
-  let matches;
-  if (options.q) {
-    // Escape LIKE wildcards so the search text is matched literally.
-    const pattern = `%${options.q.replace(/[\\%_]/g, "\\$&")}%`;
-    matches = or(
-      ilike(products.name, pattern),
-      ilike(products.description, pattern),
-    );
-  }
-  const where = and(isNull(products.archivedAt), matches);
+  const where = and(isNull(products.archivedAt), matchesSearch(options.q));
 
   const [{ total }] = await db
     .select({ total: count() })
     .from(products)
     .where(where);
-  const pageCount = Math.max(1, Math.ceil(total / PRODUCTS_PER_PAGE));
-  const page = Math.min(Math.max(1, options.page), pageCount);
+  const { page, pageCount } = pageOf(options.page, total);
 
   const rows = await db
     .select({ id: products.id, name: products.name })
@@ -102,52 +109,80 @@ export function parseProductSearch(get: (name: string) => string | undefined) {
 }
 
 /**
- * Every product with how much hangs off it, for the products page. Active
- * products first, then archived ones, each oldest first.
+ * One page of products with how much hangs off each, for compliance's
+ * products page: active products first, then archived ones, each oldest
+ * first, optionally narrowed by a search on name and description. A page past
+ * the end shows the last page instead.
  */
-export async function listProductsWithCounts() {
-  const [rows, guidelineCounts, templateCounts, openCounts] = await Promise.all(
-    [
-      db
-        .select({
-          id: products.id,
-          name: products.name,
-          description: products.description,
-          archivedAt: products.archivedAt,
-        })
-        .from(products)
-        .orderBy(
-          sql`${products.archivedAt} is not null`,
-          asc(products.createdAt),
-          asc(products.id),
+export async function listProductsWithCounts(
+  options: { q?: string; page: number } = { page: 1 },
+) {
+  const where = matchesSearch(options.q);
+  const [{ total }] = await db
+    .select({ total: count() })
+    .from(products)
+    .where(where);
+  const { page, pageCount } = pageOf(options.page, total);
+
+  const rows = await db
+    .select({
+      id: products.id,
+      name: products.name,
+      description: products.description,
+      archivedAt: products.archivedAt,
+    })
+    .from(products)
+    .where(where)
+    .orderBy(
+      sql`${products.archivedAt} is not null`,
+      asc(products.createdAt),
+      asc(products.id),
+    )
+    .limit(PRODUCTS_PER_PAGE)
+    .offset((page - 1) * PRODUCTS_PER_PAGE);
+  if (rows.length === 0) return { products: [], total, page, pageCount };
+
+  // Counts for just this page's products.
+  const ids = rows.map((row) => row.id);
+  const [guidelineCounts, templateCounts, openCounts] = await Promise.all([
+    db
+      .select({ productId: guidelines.productId, total: count() })
+      .from(guidelines)
+      .where(inArray(guidelines.productId, ids))
+      .groupBy(guidelines.productId),
+    db
+      .select({ productId: templates.productId, total: count() })
+      .from(templates)
+      .where(inArray(templates.productId, ids))
+      .groupBy(templates.productId),
+    db
+      .select({ productId: reviewAssets.productId, total: count() })
+      .from(reviewRequests)
+      .innerJoin(reviewAssets, eq(reviewAssets.id, reviewRequests.assetId))
+      .where(
+        and(
+          inArray(reviewRequests.status, [...OPEN_REVIEW_STATUSES]),
+          inArray(reviewAssets.productId, ids),
         ),
-      db
-        .select({ productId: guidelines.productId, total: count() })
-        .from(guidelines)
-        .groupBy(guidelines.productId),
-      db
-        .select({ productId: templates.productId, total: count() })
-        .from(templates)
-        .groupBy(templates.productId),
-      db
-        .select({ productId: reviewAssets.productId, total: count() })
-        .from(reviewRequests)
-        .innerJoin(reviewAssets, eq(reviewAssets.id, reviewRequests.assetId))
-        .where(inArray(reviewRequests.status, [...OPEN_REVIEW_STATUSES]))
-        .groupBy(reviewAssets.productId),
-    ],
-  );
+      )
+      .groupBy(reviewAssets.productId),
+  ]);
   const byProduct = (list: { productId: string; total: number }[]) =>
     new Map(list.map((row) => [row.productId, row.total]));
   const guidelineTotals = byProduct(guidelineCounts);
   const templateTotals = byProduct(templateCounts);
   const openTotals = byProduct(openCounts);
-  return rows.map((product) => ({
-    ...product,
-    guidelines: guidelineTotals.get(product.id) ?? 0,
-    templates: templateTotals.get(product.id) ?? 0,
-    openRequests: openTotals.get(product.id) ?? 0,
-  }));
+  return {
+    products: rows.map((product) => ({
+      ...product,
+      guidelines: guidelineTotals.get(product.id) ?? 0,
+      templates: templateTotals.get(product.id) ?? 0,
+      openRequests: openTotals.get(product.id) ?? 0,
+    })),
+    total,
+    page,
+    pageCount,
+  };
 }
 
 /** One product, or null. */
