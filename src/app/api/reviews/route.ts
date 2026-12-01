@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { PRODUCT_TYPES } from "@/db/schema";
+import { CHANNELS, PRODUCT_TYPES } from "@/db/schema";
+import { MAX_AFFILIATE_NAME_LENGTH } from "@/lib/affiliate";
 import { authenticateRequest } from "@/lib/auth";
 import { jsonError, parseJsonBody } from "@/lib/http";
 import { StorageNotConfiguredError } from "@/lib/r2";
@@ -80,6 +81,15 @@ const createSchema = z
       .min(1, "Title is required.")
       .max(200, "Title can be at most 200 characters."),
     productType: z.enum(PRODUCT_TYPES, "Choose a product type."),
+    channel: z.enum(CHANNELS, "Choose where this will be published."),
+    affiliateName: z
+      .string()
+      .trim()
+      .max(
+        MAX_AFFILIATE_NAME_LENGTH,
+        `The affiliate name can be at most ${MAX_AFFILIATE_NAME_LENGTH} characters.`,
+      )
+      .optional(),
     copy: z.string().trim().max(50_000, "Copy is too long.").default(""),
     notes: z.string().trim().max(10_000, "Notes are too long.").default(""),
     files: z
@@ -92,6 +102,10 @@ const createSchema = z
     // The AI pre-check the marketer was shown for this content, if any.
     aiCheckId: z.uuid().optional(),
   })
+  .refine(
+    (value) => value.channel !== "affiliate" || Boolean(value.affiliateName),
+    { message: "Name the affiliate partner.", path: ["affiliateName"] },
+  )
   .refine(
     (value) => value.draft || value.copy.length > 0 || value.files.length > 0,
     { message: "Add copy or at least one file to review.", path: ["copy"] },
@@ -117,6 +131,8 @@ export async function POST(request: Request) {
     const review = await createReview(user, {
       title: data.title,
       productType: data.productType,
+      channel: data.channel,
+      affiliateName: data.affiliateName,
       copy: data.copy,
       notes: data.notes,
       files: result.files,

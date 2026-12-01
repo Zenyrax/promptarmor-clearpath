@@ -8,9 +8,15 @@ import {
   type FormEvent,
 } from "react";
 import { useRouter } from "next/navigation";
-import type { AiCheckIssue, AiVerdict, ProductType } from "@/db/schema";
+import type {
+  AiCheckIssue,
+  AiVerdict,
+  Channel,
+  ProductType,
+} from "@/db/schema";
 import type { Guideline } from "@/lib/guideline-types";
-import { PRODUCT_TYPE_LABELS } from "@/lib/labels";
+import { MAX_AFFILIATE_NAME_LENGTH } from "@/lib/affiliate";
+import { CHANNEL_LABELS, PRODUCT_TYPE_LABELS } from "@/lib/labels";
 import { findMissingRules, type CopyRule } from "@/lib/rule-matching";
 import {
   ALLOWED_CONTENT_TYPES,
@@ -33,6 +39,9 @@ export type FormTarget =
 export type InitialValues = {
   title: string;
   productType: ProductType;
+  /** Empty when starting from a template, which has no channel. */
+  channel: Channel | "";
+  affiliateName: string | null;
   copy: string;
   notes: string;
   files: { id: string; filename: string; sizeBytes: number }[];
@@ -154,6 +163,12 @@ function ReviewFormFields({
   const [productType, setProductType] = useState<ProductType | "">(
     initial?.productType ?? "",
   );
+  const [channel, setChannel] = useState<Channel | "">(
+    initial?.channel ?? "",
+  );
+  const [affiliateName, setAffiliateName] = useState(
+    initial?.affiliateName ?? "",
+  );
   const [copy, setCopy] = useState(initial?.copy ?? "");
   // Set once the marketer has seen the warning and chosen to go ahead.
   const [acknowledged, setAcknowledged] = useState(false);
@@ -236,7 +251,7 @@ function ReviewFormFields({
    * check cannot run: it is advisory, so an outage must not block submitting.
    */
   async function runAiCheck(files: SubmittedFile[]): Promise<AiResult | null> {
-    if (!productType) return null;
+    if (!productType || !channel) return null;
     const data = new FormData(form.current!);
     try {
       const response = await fetch("/api/ai-checks", {
@@ -244,6 +259,9 @@ function ReviewFormFields({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           productType,
+          channel,
+          affiliateName:
+            channel === "affiliate" ? affiliateName.trim() : undefined,
           copy: copy.trim(),
           notes: data.get("notes"),
           files,
@@ -279,7 +297,13 @@ function ReviewFormFields({
     };
     const asset = assetIsFixed
       ? {}
-      : { title: data.get("title"), productType };
+      : {
+          title: data.get("title"),
+          productType,
+          channel,
+          affiliateName:
+            channel === "affiliate" ? affiliateName.trim() : undefined,
+        };
 
     let url: string;
     let method = "POST";
@@ -365,8 +389,14 @@ function ReviewFormFields({
   async function onSaveDraft() {
     if (!assetIsFixed) {
       const title = String(new FormData(form.current!).get("title") ?? "");
-      if (!title.trim() || !productType) {
-        setError("Add a title and choose a product type to save a draft.");
+      if (!title.trim() || !productType || !channel) {
+        setError(
+          "Add a title and choose a product type and channel to save a draft.",
+        );
+        return;
+      }
+      if (channel === "affiliate" && !affiliateName.trim()) {
+        setError("Name the affiliate partner to save a draft.");
         return;
       }
     }
@@ -390,6 +420,18 @@ function ReviewFormFields({
           <dd className="font-medium wrap-anywhere">{initial.title}</dd>
           <dt className="text-zinc-600">Product type</dt>
           <dd>{PRODUCT_TYPE_LABELS[initial.productType]}</dd>
+          {initial.channel && (
+            <>
+              <dt className="text-zinc-600">Channel</dt>
+              <dd>{CHANNEL_LABELS[initial.channel]}</dd>
+            </>
+          )}
+          {initial.channel === "affiliate" && initial.affiliateName && (
+            <>
+              <dt className="text-zinc-600">Affiliate</dt>
+              <dd className="wrap-anywhere">{initial.affiliateName}</dd>
+            </>
+          )}
         </dl>
       ) : (
         <>
@@ -434,6 +476,60 @@ function ReviewFormFields({
               ))}
             </select>
           </div>
+
+          <div>
+            <label htmlFor="channel" className="text-sm font-medium">
+              Channel
+            </label>
+            <p className="text-sm text-zinc-600">
+              Where this will be published.
+            </p>
+            <select
+              id="channel"
+              name="channel"
+              required
+              value={channel}
+              onChange={(event) => {
+                setChannel(event.target.value as Channel);
+                contentChanged();
+                setWarned(false);
+              }}
+              className={fieldClass}
+            >
+              <option value="" disabled>
+                Select a channel
+              </option>
+              {Object.entries(CHANNEL_LABELS).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {channel === "affiliate" && (
+            <div>
+              <label htmlFor="affiliateName" className="text-sm font-medium">
+                Affiliate partner
+              </label>
+              <p className="text-sm text-zinc-600">
+                The company or person who will publish this.
+              </p>
+              <input
+                id="affiliateName"
+                name="affiliateName"
+                required
+                maxLength={MAX_AFFILIATE_NAME_LENGTH}
+                value={affiliateName}
+                onChange={(event) => {
+                  setAffiliateName(event.target.value);
+                  contentChanged();
+                }}
+                placeholder="CardCompare"
+                className={fieldClass}
+              />
+            </div>
+          )}
         </>
       )}
 

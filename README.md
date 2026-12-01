@@ -43,7 +43,7 @@ opening files.
 | Table | What it holds |
 | --- | --- |
 | `users` | Email, name, password hash, role |
-| `review_assets` | A piece of marketing material: title, product type, who created it |
+| `review_assets` | A piece of marketing material: title, product type, channel (and affiliate name), who created it |
 | `review_requests` | One submission of an asset for review: version number, copy, notes, status, reviewer, decision |
 | `review_files` | A file uploaded to R2 and attached to one review request |
 | `copy_rules` | An automated check: a phrase that copy for one product type must contain |
@@ -119,7 +119,9 @@ what a role cannot use.
 When a marketer submits (a new request, a resubmission, or a draft), Claude
 Haiku 5.5 reads the copy and the uploaded images and PDFs and predicts
 whether a compliance reviewer is likely to pass it. What it looks for comes
-from its prompt plus the product's guidelines.
+from its prompt plus the product's guidelines, and it adjusts for the channel
+(for example, affiliate material must disclose the paid relationship and name
+ClearPath as the lender).
 
 - **Likely to pass:** the request is submitted straight away.
 - **Unlikely to pass:** the request is held back and the form shows the
@@ -155,6 +157,19 @@ gets a notification, saved in the same transaction as the decision.
   again.
 
 A user can only see and change their own notifications.
+
+### Channels
+
+Every request records where the material will be published: email, social
+media, display or banner ads, search ads, affiliate partner, website or
+landing page, direct mail, or other. Like the title and product type it
+belongs to the asset, so it is chosen on the first version and kept on
+resubmissions. Reviewers see it in the requests table and on the request
+page. Requests created before channels existed are recorded as "Other".
+
+Choosing "Affiliate partner" shows a required field for the partner's name,
+which is stored with the asset, shown to reviewers ("Affiliate: …"), and
+given to the automated review. Switching to another channel clears it.
 
 ### Guidelines
 

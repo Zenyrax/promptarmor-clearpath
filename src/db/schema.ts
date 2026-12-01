@@ -27,6 +27,19 @@ export const REVIEW_STATUSES = [
 ] as const;
 export type ReviewStatus = (typeof REVIEW_STATUSES)[number];
 
+/** Where the material will be published. */
+export const CHANNELS = [
+  "email",
+  "social",
+  "display",
+  "search",
+  "affiliate",
+  "website",
+  "direct_mail",
+  "other",
+] as const;
+export type Channel = (typeof CHANNELS)[number];
+
 export const PRODUCT_TYPES = [
   "credit_card",
   "personal_loan",
@@ -51,6 +64,7 @@ export type ReviewDecision = (typeof CLOSED_REVIEW_STATUSES)[number];
 export const userRole = pgEnum("user_role", USER_ROLES);
 export const reviewStatus = pgEnum("review_status", REVIEW_STATUSES);
 export const productType = pgEnum("product_type", PRODUCT_TYPES);
+export const channel = pgEnum("channel", CHANNELS);
 
 export const users = pgTable("users", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -74,6 +88,11 @@ export const reviewAssets = pgTable("review_assets", {
   title: text("title").notNull(),
   // The financial product the material promotes.
   productType: productType("product_type").notNull(),
+  // Where it will be published. Affiliate material is published by a third
+  // party on ClearPath's behalf, which reviewers treat with extra care.
+  channel: channel("channel").notNull(),
+  // The partner publishing it, when the channel is "affiliate". Null otherwise.
+  affiliateName: text("affiliate_name"),
   createdBy: uuid("created_by")
     .notNull()
     .references(() => users.id),

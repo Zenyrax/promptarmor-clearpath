@@ -1,0 +1,1 @@
+ALTER TABLE "review_assets" ADD COLUMN "affiliate_name" text;

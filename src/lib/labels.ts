@@ -1,4 +1,9 @@
-import type { ProductType, ReviewStatus, UserRole } from "@/db/schema";
+import type {
+  Channel,
+  ProductType,
+  ReviewStatus,
+  UserRole,
+} from "@/db/schema";
 
 export const STATUS_LABELS: Record<ReviewStatus, string> = {
   draft: "Draft",
@@ -13,6 +18,17 @@ export const PRODUCT_TYPE_LABELS: Record<ProductType, string> = {
   credit_card: "Credit card",
   personal_loan: "Personal loan",
   mortgage: "Mortgage",
+};
+
+export const CHANNEL_LABELS: Record<Channel, string> = {
+  email: "Email",
+  social: "Social media",
+  display: "Display or banner ads",
+  search: "Search ads",
+  affiliate: "Affiliate partner",
+  website: "Website or landing page",
+  direct_mail: "Direct mail",
+  other: "Other",
 };
 
 export const ROLE_LABELS: Record<UserRole, string> = {

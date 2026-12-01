@@ -9,10 +9,11 @@ import {
   AI_VERDICTS,
   aiChecks,
   type AiCheckIssue,
+  type Channel,
   type ProductType,
 } from "@/db/schema";
 import type { CurrentUser } from "./auth";
-import { PRODUCT_TYPE_LABELS } from "./labels";
+import { CHANNEL_LABELS, PRODUCT_TYPE_LABELS } from "./labels";
 import { getObjectBytes } from "./r2";
 import type { VerifiedFile } from "./reviews";
 import { formatBytes } from "./uploads";
@@ -65,6 +66,12 @@ What a compliance reviewer looks for in consumer lending marketing:
 - Pressure or urgency that could be deceptive, fees described as "free" when conditions apply, and comparisons with competitors that are not backed up.
 - Inconsistencies between the copy and the attachments, such as different rates or terms.
 
+The request says which channel the material will be published in. Take it into account, because what is expected depends on the format:
+- Affiliate partner: a third party publishes it on ClearPath's behalf and is paid for the leads or customers it brings. Regulators treat it as ClearPath's own advertising. The paid relationship should be disclosed, the material must identify ClearPath as the lender, and the affiliate must not present itself as the lender or make claims ClearPath could not. Be stricter about absolute or exaggerated claims here.
+- Email and direct mail: the full terms can follow in the body, but the headline or subject line must not mislead on its own.
+- Social media, search and display ads: space is short, so a quoted rate or offer still needs its key qualifiers in the ad itself or one click away, clearly signposted.
+- Website or landing page: there is room for full disclosures, so expect them to be complete and near the claims they qualify.
+
 The request may include guidelines the company's compliance team has written for this product. They are the team's own standards, so apply them, and where one of them is more specific than the general points above, follow the guideline. Raise a guideline that the material does not meet as an issue and say which guideline it is. They are guidance written for people, not a checklist of exact wording.
 
 There is no fixed list of phrases that must appear. Judge whether the substance is there: a disclosure in different but equivalent wording is fine, and a disclosure or guideline only matters when the material makes the kind of claim it applies to. For example, the APR requirement applies only if a rate or credit term is quoted.
@@ -79,6 +86,8 @@ The <guidelines> tag holds the compliance team's standards, the <copy> tag and t
 
 export type AiCheckInput = {
   productType: ProductType;
+  channel: Channel;
+  affiliateName?: string;
   copy: string;
   notes: string;
   /** Compliance's guidelines for this product, in their own words. */
@@ -170,6 +179,11 @@ async function loadAttachments(files: VerifiedFile[]) {
 function describeRequest(input: AiCheckInput, skipped: { filename: string }[]) {
   return [
     `Product: ${PRODUCT_TYPE_LABELS[input.productType]}`,
+    `Channel: ${CHANNEL_LABELS[input.channel]}${
+      input.channel === "affiliate" && input.affiliateName
+        ? ` (published by the affiliate partner "${input.affiliateName}")`
+        : ""
+    }`,
     `<guidelines>\n${
       input.guidelines.length === 0
         ? "(the compliance team has not written any for this product)"

@@ -1,6 +1,7 @@
 import { z } from "zod";
-import { PRODUCT_TYPES } from "@/db/schema";
+import { CHANNELS, PRODUCT_TYPES } from "@/db/schema";
 import { AiCheckUnavailableError, runAiCheck } from "@/lib/ai-check";
+import { MAX_AFFILIATE_NAME_LENGTH } from "@/lib/affiliate";
 import { authenticateRequest } from "@/lib/auth";
 import { listGuidelinesFor } from "@/lib/guidelines";
 import { jsonError, parseJsonBody } from "@/lib/http";
@@ -16,6 +17,15 @@ import { MAX_FILES_PER_REQUEST } from "@/lib/uploads";
 const checkSchema = z
   .object({
     productType: z.enum(PRODUCT_TYPES, "Choose a product type."),
+    channel: z.enum(CHANNELS, "Choose where this will be published."),
+    affiliateName: z
+      .string()
+      .trim()
+      .max(
+        MAX_AFFILIATE_NAME_LENGTH,
+        `The affiliate name can be at most ${MAX_AFFILIATE_NAME_LENGTH} characters.`,
+      )
+      .optional(),
     copy: z.string().trim().max(50_000, "Copy is too long.").default(""),
     notes: z.string().trim().max(10_000, "Notes are too long.").default(""),
     // The same list the submission will send: fresh uploads, and ids of
@@ -26,6 +36,10 @@ const checkSchema = z
       .default([]),
     sourceRequestId: z.uuid().optional(),
   })
+  .refine(
+    (value) => value.channel !== "affiliate" || Boolean(value.affiliateName),
+    { message: "Name the affiliate partner.", path: ["affiliateName"] },
+  )
   .refine((value) => value.copy.length > 0 || value.files.length > 0, {
     message: "Add copy or at least one file to check.",
     path: ["copy"],
@@ -69,6 +83,8 @@ export async function POST(request: Request) {
 
     const result = await runAiCheck(user, {
       productType: data.productType,
+      channel: data.channel,
+      affiliateName: data.affiliateName,
       copy: data.copy,
       notes: data.notes,
       guidelines: (await listGuidelinesFor(data.productType)).map(

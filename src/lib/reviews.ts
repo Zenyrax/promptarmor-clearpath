@@ -16,6 +16,7 @@ import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db";
 import {
   OPEN_REVIEW_STATUSES,
+  type Channel,
   type ProductType,
   type ReviewDecision,
   reviewAssets,
@@ -73,6 +74,8 @@ function selectReviews(where: SQL | undefined, ...orderBy: SQL[]) {
       version: reviewRequests.version,
       title: reviewAssets.title,
       productType: reviewAssets.productType,
+      channel: reviewAssets.channel,
+      affiliateName: reviewAssets.affiliateName,
       status: reviewRequests.status,
       createdAt: reviewRequests.createdAt,
       updatedAt: reviewRequests.updatedAt,
@@ -249,6 +252,8 @@ export async function getReview(id: string, viewer: CurrentUser) {
       version: reviewRequests.version,
       title: reviewAssets.title,
       productType: reviewAssets.productType,
+      channel: reviewAssets.channel,
+      affiliateName: reviewAssets.affiliateName,
       copy: reviewRequests.copy,
       notes: reviewRequests.notes,
       status: reviewRequests.status,
@@ -440,6 +445,9 @@ export async function createReview(
   input: {
     title: string;
     productType: ProductType;
+    channel: Channel;
+    /** Required when channel is "affiliate"; ignored otherwise. */
+    affiliateName?: string;
     copy: string;
     notes: string;
     files: VerifiedFile[];
@@ -458,6 +466,9 @@ export async function createReview(
       .values({
         title: input.title,
         productType: input.productType,
+        channel: input.channel,
+        affiliateName:
+          input.channel === "affiliate" ? (input.affiliateName ?? null) : null,
         createdBy: user.id,
       })
       .returning({ id: reviewAssets.id });
@@ -659,8 +670,8 @@ export async function resubmitReview(
 
 /**
  * Saves changes to a draft, and optionally sends it for review. Only its
- * author can, and only while it is still a draft. The title and product type
- * can change on a first version; later versions keep the asset's.
+ * author can, and only while it is still a draft. The title, product type and
+ * channel can change on a first version; later versions keep the asset's.
  */
 export async function updateDraft(
   user: CurrentUser,
@@ -668,6 +679,8 @@ export async function updateDraft(
   input: {
     title?: string;
     productType?: ProductType;
+    channel?: Channel;
+    affiliateName?: string;
     copy: string;
     notes: string;
     files: ResubmittedFile[];
@@ -751,10 +764,23 @@ export async function updateDraft(
       });
     }
 
-    if (draft.version === 1 && input.title && input.productType) {
+    if (
+      draft.version === 1 &&
+      input.title &&
+      input.productType &&
+      input.channel
+    ) {
       await tx
         .update(reviewAssets)
-        .set({ title: input.title, productType: input.productType })
+        .set({
+          title: input.title,
+          productType: input.productType,
+          channel: input.channel,
+          affiliateName:
+            input.channel === "affiliate"
+              ? (input.affiliateName ?? null)
+              : null,
+        })
         .where(eq(reviewAssets.id, draft.assetId));
     }
 

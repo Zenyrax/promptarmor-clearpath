@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { PRODUCT_TYPES } from "@/db/schema";
+import { CHANNELS, PRODUCT_TYPES } from "@/db/schema";
+import { MAX_AFFILIATE_NAME_LENGTH } from "@/lib/affiliate";
 import { authenticateRequest } from "@/lib/auth";
 import { jsonError, parseJsonBody } from "@/lib/http";
 import { StorageNotConfiguredError, presignDownload } from "@/lib/r2";
@@ -55,6 +56,15 @@ const updateDraftSchema = z
       .max(200, "Title can be at most 200 characters.")
       .optional(),
     productType: z.enum(PRODUCT_TYPES, "Choose a product type.").optional(),
+    channel: z.enum(CHANNELS, "Choose where this will be published.").optional(),
+    affiliateName: z
+      .string()
+      .trim()
+      .max(
+        MAX_AFFILIATE_NAME_LENGTH,
+        `The affiliate name can be at most ${MAX_AFFILIATE_NAME_LENGTH} characters.`,
+      )
+      .optional(),
     copy: z.string().trim().max(50_000, "Copy is too long.").default(""),
     notes: z.string().trim().max(10_000, "Notes are too long.").default(""),
     // In display order: fresh uploads, or ids of files already on the draft.
@@ -67,6 +77,10 @@ const updateDraftSchema = z
     // The AI pre-check the marketer was shown for this content, if any.
     aiCheckId: z.uuid().optional(),
   })
+  .refine(
+    (value) => value.channel !== "affiliate" || Boolean(value.affiliateName),
+    { message: "Name the affiliate partner.", path: ["affiliateName"] },
+  )
   .refine(
     (value) => !value.submit || value.copy.length > 0 || value.files.length > 0,
     { message: "Add copy or at least one file to review.", path: ["copy"] },
@@ -92,6 +106,8 @@ export async function PATCH(request: Request, { params }: Context) {
     const result = await updateDraft(user, id, {
       title: data.title,
       productType: data.productType,
+      channel: data.channel,
+      affiliateName: data.affiliateName,
       copy: data.copy,
       notes: data.notes,
       files: resolved.files,

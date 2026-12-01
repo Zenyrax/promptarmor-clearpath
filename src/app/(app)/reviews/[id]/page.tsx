@@ -7,7 +7,7 @@ import { DateTime } from "@/components/date-time";
 import { StatusBadge } from "@/components/status-badge";
 import { requireUser } from "@/lib/auth";
 import { listRulesFor } from "@/lib/copy-rules";
-import { PRODUCT_TYPE_LABELS } from "@/lib/labels";
+import { CHANNEL_LABELS, PRODUCT_TYPE_LABELS } from "@/lib/labels";
 import { StorageNotConfiguredError, presignDownload } from "@/lib/r2";
 import { getReview, type ReviewDetail } from "@/lib/reviews";
 import { findMissingRules } from "@/lib/rule-matching";
@@ -62,7 +62,11 @@ async function ReviewDetails({ params }: { params: Params }) {
         <StatusBadge status={review.status} />
       </div>
       <p className="mt-1 text-sm text-zinc-600">
-        {PRODUCT_TYPE_LABELS[review.productType]} · Version {review.version}{" "}
+        {PRODUCT_TYPE_LABELS[review.productType]} ·{" "}
+        {review.channel === "affiliate" && review.affiliateName
+          ? `Affiliate: ${review.affiliateName}`
+          : CHANNEL_LABELS[review.channel]}{" "}
+        · Version {review.version}{" "}
         ·{" "}
         {review.status === "draft" ? (
           <>

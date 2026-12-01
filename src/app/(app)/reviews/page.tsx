@@ -5,7 +5,7 @@ import Link from "next/link";
 import { DateTime } from "@/components/date-time";
 import { StatusBadge } from "@/components/status-badge";
 import { requireUser } from "@/lib/auth";
-import { PRODUCT_TYPE_LABELS } from "@/lib/labels";
+import { CHANNEL_LABELS, PRODUCT_TYPE_LABELS } from "@/lib/labels";
 import {
   DEFAULT_LIST_OPTIONS,
   MAX_SEARCH_LENGTH,
@@ -338,6 +338,11 @@ function ReviewsTable({
               </td>
               <td className="px-4 py-3 whitespace-nowrap text-zinc-600">
                 {PRODUCT_TYPE_LABELS[review.productType]}
+                <span className="mt-0.5 block max-w-48 truncate text-xs text-zinc-500">
+                  {review.channel === "affiliate" && review.affiliateName
+                    ? `Affiliate: ${review.affiliateName}`
+                    : CHANNEL_LABELS[review.channel]}
+                </span>
               </td>
               <td className="px-4 py-3 whitespace-nowrap text-zinc-600">
                 {review.submittedBy}

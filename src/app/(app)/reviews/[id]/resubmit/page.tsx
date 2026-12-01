@@ -75,6 +75,8 @@ async function Resubmit({ params }: { params: Params }) {
         initial={{
           title: review.title,
           productType: review.productType,
+          channel: review.channel,
+          affiliateName: review.affiliateName,
           copy: review.copy,
           notes: "",
           files: review.files.map(({ id, filename, sizeBytes }) => ({
