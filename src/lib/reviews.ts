@@ -2,7 +2,6 @@ import "server-only";
 import {
   and,
   asc,
-  count,
   desc,
   eq,
   ilike,
@@ -84,20 +83,12 @@ function selectReviews(where: SQL | undefined, ...orderBy: SQL[]) {
       decidedAt: reviewRequests.decidedAt,
       submittedBy: submitter.name,
       reviewer: reviewer.name,
-      fileCount: count(reviewFiles.id),
     })
     .from(reviewRequests)
     .innerJoin(reviewAssets, eq(reviewAssets.id, reviewRequests.assetId))
     .innerJoin(submitter, eq(submitter.id, reviewRequests.createdBy))
     .leftJoin(reviewer, eq(reviewer.id, reviewRequests.claimedBy))
-    .leftJoin(reviewFiles, eq(reviewFiles.reviewRequestId, reviewRequests.id))
     .where(where)
-    .groupBy(
-      reviewRequests.id,
-      reviewAssets.id,
-      submitter.name,
-      reviewer.name,
-    )
     .orderBy(...orderBy);
 }
 
@@ -107,7 +98,6 @@ export const REVIEW_SORTS = [
   "submittedBy",
   "status",
   "reviewer",
-  "files",
   "neededBy",
   "date",
 ] as const;
@@ -137,7 +127,7 @@ export function defaultListOptions(view: ReviewView): ReviewListOptions {
 
 /** The direction a column starts in when it is first chosen. */
 export function defaultDirection(sort: ReviewSort): SortDirection {
-  return sort === "date" || sort === "files" ? "desc" : "asc";
+  return sort === "date" ? "desc" : "asc";
 }
 
 /**
@@ -195,7 +185,6 @@ export async function listReviews(
     // Enum order, which is the order of the workflow.
     status: sql`${reviewRequests.status}`,
     reviewer: sql`lower(${reviewer.name})`,
-    files: sql`count(${reviewFiles.id})`,
     neededBy: sql`${reviewAssets.neededBy}`,
     date:
       view === "open"

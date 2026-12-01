@@ -259,7 +259,7 @@ on `/rules`.
 | `POST /api/auth/login` | anyone | Sign in, sets the session cookie |
 | `POST /api/auth/logout` | anyone | Clears the session cookie |
 | `GET /api/reviews?view=open\|approved\|rejected` | signed in | Requests awaiting a decision, or those with that decision |
-| …with `&q=`, `&sort=`, `&dir=asc\|desc` | signed in | Search title and submitter; sort by `title`, `product`, `submittedBy`, `neededBy`, `status`, `reviewer`, `files` or `date` (Open defaults to `neededBy` ascending; the others to `date` descending) |
+| …with `&q=`, `&sort=`, `&dir=asc\|desc` | signed in | Search title and submitter; sort by `title`, `product`, `submittedBy`, `neededBy`, `status`, `reviewer` or `date` (Open defaults to `neededBy` ascending; the others to `date` descending) |
 | `GET /api/reviews?view=mine` | compliance | Requests the reviewer has claimed and not yet decided |
 | `POST /api/reviews` | marketer | Create an asset and its first request (`draft: true` saves it as a draft) |
 | `PATCH /api/reviews/[id]` | the author | Save changes to a draft (`submit: true` sends it for review) |

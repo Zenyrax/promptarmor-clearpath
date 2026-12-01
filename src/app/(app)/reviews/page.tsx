@@ -333,9 +333,6 @@ function ReviewsTable({
                 </Th>
               </>
             )}
-            <Th sort="files" state={sortState} align="right">
-              Files
-            </Th>
             <Th sort="date" state={sortState}>
               {dateLabel}
             </Th>
@@ -386,9 +383,6 @@ function ReviewsTable({
                   </td>
                 </>
               )}
-              <td className="px-4 py-3 text-right text-zinc-600 tabular-nums">
-                {review.fileCount}
-              </td>
               <td className="px-4 py-3 whitespace-nowrap text-zinc-600">
                 <DateTime date={dateOf(review)} />
               </td>
@@ -404,20 +398,16 @@ function Th({
   children,
   sort,
   state,
-  align,
 }: {
   children: React.ReactNode;
   sort: ReviewSort;
   state?: ListState;
-  align?: "right";
 }) {
-  const alignClass = align === "right" ? "text-right" : "";
-
   if (!state) {
     return (
       <th
         scope="col"
-        className={`px-4 py-2.5 font-medium whitespace-nowrap ${alignClass}`}
+        className="px-4 py-2.5 font-medium whitespace-nowrap"
       >
         {children}
       </th>
@@ -426,8 +416,8 @@ function Th({
 
   const active = state.sort === sort;
   // Clicking the active column flips it; a new column starts in its natural
-  // direction (A to Z for text, soonest launch date first, newest or most
-  // first for other dates and counts).
+  // direction (A to Z for text, soonest launch date first, newest first for
+  // other dates).
   const nextDir = active
     ? state.dir === "asc"
       ? "desc"
@@ -440,7 +430,7 @@ function Th({
       aria-sort={
         active ? (state.dir === "asc" ? "ascending" : "descending") : undefined
       }
-      className={`px-4 py-2.5 font-medium whitespace-nowrap ${alignClass}`}
+      className="px-4 py-2.5 font-medium whitespace-nowrap"
     >
       <Link
         href={listHref({ ...state, sort, dir: nextDir })}
