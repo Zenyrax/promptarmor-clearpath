@@ -7,6 +7,7 @@ import {
   ilike,
   inArray,
   max,
+  ne,
   or,
   sql,
   type SQL,
@@ -1104,6 +1105,60 @@ export async function claimReview(
     .returning({ id: reviewRequests.id });
 
   return claimed.length > 0 ? { ok: true } : explainFailure(user, id);
+}
+
+/**
+ * Takes over a request another reviewer has claimed, for when they are away
+ * and it would otherwise sit stuck. `fromReviewerId` is who the caller saw
+ * holding it: if the claim has changed hands or been decided since, nothing
+ * happens. The previous reviewer is told, and their private draft notes,
+ * which were only ever theirs, are discarded.
+ */
+export async function takeOverReview(
+  user: CurrentUser,
+  id: string,
+  fromReviewerId: string,
+): Promise<WorkflowResult> {
+  assertCompliance(user);
+
+  const taken = await db.transaction(async (tx) => {
+    const [row] = await tx
+      .update(reviewRequests)
+      .set({
+        claimedBy: user.id,
+        claimedAt: sql`now()`,
+        draftNotes: "",
+        updatedAt: sql`now()`,
+      })
+      .where(
+        and(
+          eq(reviewRequests.id, id),
+          eq(reviewRequests.status, "in_review"),
+          eq(reviewRequests.claimedBy, fromReviewerId),
+          // Taking over your own claim is meaningless; explainFailure says so.
+          ne(reviewRequests.claimedBy, user.id),
+        ),
+      )
+      .returning({
+        assetId: reviewRequests.assetId,
+        version: reviewRequests.version,
+      });
+    if (!row) return false;
+
+    const [asset] = await tx
+      .select({ title: reviewAssets.title })
+      .from(reviewAssets)
+      .where(eq(reviewAssets.id, row.assetId));
+    await createNotification(tx, {
+      userId: fromReviewerId,
+      reviewRequestId: id,
+      heading: "A review you claimed was taken over",
+      body: `${user.name} took over \u201c${asset.title}\u201d (version ${row.version}) from you.`,
+    });
+    return true;
+  });
+
+  return taken ? { ok: true } : explainFailure(user, id);
 }
 
 /** Gives a claimed request back to the queue. Only the claimer can. */

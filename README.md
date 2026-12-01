@@ -115,6 +115,10 @@ version. An asset can have only one request awaiting a decision at a time.
 - While it is claimed, everyone can still read it, but only the claimer can
   approve or reject it. Nobody else can claim it.
 - The claimer can **release** the claim, returning it to `pending`.
+- Another reviewer can **take over** a claim, after confirming, for when the
+  claimer is away and the request would otherwise sit stuck. The claimer is
+  notified and their unsent draft notes are discarded. It only succeeds if
+  the person the reviewer saw holding the claim still holds it.
 - Rejecting requires notes; approving accepts them optionally.
 - While reviewing, the claimer can **save their notes as a draft** and come
   back to them. Draft notes are visible only to that reviewer, and are
@@ -281,6 +285,7 @@ on `/rules`.
 | `GET /api/reviews/[id]` | signed in | One request with short-lived file links and the asset's version history |
 | `POST /api/reviews/[id]/claim` | compliance | Claim a pending request |
 | `DELETE /api/reviews/[id]/claim` | the claimer | Release the claim |
+| `POST /api/reviews/[id]/take-over` | compliance | Take over another reviewer's claim; body `{ fromReviewerId }` |
 | `PUT /api/reviews/[id]/draft-notes` | the claimer | Save unfinished notes without deciding |
 | `POST /api/reviews/[id]/decision` | the claimer | Approve or reject, with notes |
 | `POST /api/ai-checks` | marketer | Run the AI pre-check on material about to be submitted |

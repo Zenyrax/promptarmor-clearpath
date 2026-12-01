@@ -1,7 +1,7 @@
 import { DateTime } from "@/components/date-time";
 import type { CurrentUser } from "@/lib/auth";
 import type { ReviewDetail } from "@/lib/reviews";
-import { ClaimButton, DecisionForm } from "./review-actions";
+import { ClaimButton, DecisionForm, TakeOverButton } from "./review-actions";
 
 /**
  * Where the request stands with compliance, plus the actions this user may
@@ -57,7 +57,8 @@ export function ReviewPanel({
               {" "}
               on <DateTime date={review.claimedAt} />
             </>
-          )}.
+          )}
+          .
         </p>
         {isCompliance && isMine && (
           <div className="mt-4">
@@ -65,9 +66,21 @@ export function ReviewPanel({
           </div>
         )}
         {isCompliance && !isMine && (
-          <p className="mt-1 text-sm text-zinc-600">
-            Only {reviewer} can approve or reject it while they hold the claim.
-          </p>
+          <>
+            <p className="mt-1 text-sm text-zinc-600">
+              Only {reviewer} can approve or reject it while they hold the
+              claim. If they are away, you can take it over.
+            </p>
+            {review.reviewerId && (
+              <div className="mt-3">
+                <TakeOverButton
+                  reviewId={review.id}
+                  fromReviewerId={review.reviewerId}
+                  fromReviewer={reviewer}
+                />
+              </div>
+            )}
+          </>
         )}
       </>
     );

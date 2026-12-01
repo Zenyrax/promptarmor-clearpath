@@ -17,7 +17,7 @@ export const STATUS_LABELS: Record<ReviewStatus, string> = {
 export const PRODUCT_TYPE_LABELS: Record<ProductType, string> = {
   credit_card: "Credit card",
   personal_loan: "Personal loan",
-  mortgage: "Mortgage",
+  mortgage: "Mortgage prequalification",
 };
 
 export const CHANNEL_LABELS: Record<Channel, string> = {

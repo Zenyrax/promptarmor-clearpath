@@ -64,13 +64,87 @@ export function ClaimButton({ reviewId }: { reviewId: string }) {
   return (
     <form
       action={async () => {
-        await run("claim", `/api/reviews/${reviewId}/claim`, { method: "POST" });
+        await run("claim", `/api/reviews/${reviewId}/claim`, {
+          method: "POST",
+        });
       }}
       className="space-y-2"
     >
-      <button type="submit" disabled={pending !== null} className={primaryButton}>
+      <button
+        type="submit"
+        disabled={pending !== null}
+        className={primaryButton}
+      >
         {pending ? "Claiming…" : "Claim to review"}
       </button>
+      <ErrorMessage error={error} />
+    </form>
+  );
+}
+
+const secondaryButton =
+  "rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm font-medium hover:bg-brand-50 disabled:opacity-50";
+
+/**
+ * For another reviewer: take over a claim someone else holds, after
+ * confirming, since they lose it and any unsaved notes.
+ */
+export function TakeOverButton({
+  reviewId,
+  fromReviewerId,
+  fromReviewer,
+}: {
+  reviewId: string;
+  fromReviewerId: string;
+  fromReviewer: string;
+}) {
+  const { pending, error, run } = useWorkflowAction();
+  const [confirming, setConfirming] = useState(false);
+
+  if (!confirming) {
+    return (
+      <button
+        type="button"
+        onClick={() => setConfirming(true)}
+        className={secondaryButton}
+      >
+        Take over
+      </button>
+    );
+  }
+
+  return (
+    <form
+      action={async () => {
+        await run("takeOver", `/api/reviews/${reviewId}/take-over`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ fromReviewerId }),
+        });
+      }}
+      className="space-y-2 rounded-md border border-amber-200 bg-amber-50 p-3"
+    >
+      <p className="text-sm text-amber-900">
+        Take this over from {fromReviewer}? They will be notified, and any notes
+        they have not sent will be discarded.
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="submit"
+          disabled={pending !== null}
+          className={primaryButton}
+        >
+          {pending ? "Taking over…" : "Take over"}
+        </button>
+        <button
+          type="button"
+          disabled={pending !== null}
+          onClick={() => setConfirming(false)}
+          className={secondaryButton}
+        >
+          Cancel
+        </button>
+      </div>
       <ErrorMessage error={error} />
     </form>
   );
