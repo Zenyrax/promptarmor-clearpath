@@ -77,6 +77,7 @@ async function Resubmit({ params }: { params: Params }) {
           productType: review.productType,
           channel: review.channel,
           affiliateName: review.affiliateName,
+          neededBy: review.neededBy,
           copy: review.copy,
           notes: "",
           files: review.files.map(({ id, filename, sizeBytes }) => ({

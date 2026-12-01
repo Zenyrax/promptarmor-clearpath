@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   bigint,
+  date,
   index,
   integer,
   jsonb,
@@ -93,6 +94,11 @@ export const reviewAssets = pgTable("review_assets", {
   channel: channel("channel").notNull(),
   // The partner publishing it, when the channel is "affiliate". Null otherwise.
   affiliateName: text("affiliate_name"),
+  // The campaign's launch date, which tells reviewers what to work on first.
+  // A calendar date with no time or zone, as "YYYY-MM-DD". Required to submit;
+  // null only on drafts that have not set it and on assets created before it
+  // existed.
+  neededBy: date("needed_by", { mode: "string" }),
   createdBy: uuid("created_by")
     .notNull()
     .references(() => users.id),

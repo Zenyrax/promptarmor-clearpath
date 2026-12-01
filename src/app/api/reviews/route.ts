@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { checkNeededBy, neededBySchema } from "@/lib/needed-by-validation";
 import { CHANNELS, PRODUCT_TYPES } from "@/db/schema";
 import { MAX_AFFILIATE_NAME_LENGTH } from "@/lib/affiliate";
 import { authenticateRequest } from "@/lib/auth";
@@ -67,7 +68,7 @@ export async function GET(request: Request) {
     }
   }
 
-  const options = parseListOptions((name) => params.get(name));
+  const options = parseListOptions((name) => params.get(name), view.data);
   return Response.json({
     reviews: await listReviews(user, view.data, options),
   });
@@ -90,6 +91,7 @@ const createSchema = z
         `The affiliate name can be at most ${MAX_AFFILIATE_NAME_LENGTH} characters.`,
       )
       .optional(),
+    neededBy: neededBySchema,
     copy: z.string().trim().max(50_000, "Copy is too long.").default(""),
     notes: z.string().trim().max(10_000, "Notes are too long.").default(""),
     files: z
@@ -109,7 +111,8 @@ const createSchema = z
   .refine(
     (value) => value.draft || value.copy.length > 0 || value.files.length > 0,
     { message: "Add copy or at least one file to review.", path: ["copy"] },
-  );
+  )
+  .superRefine((value, ctx) => checkNeededBy(value, !value.draft, ctx));
 
 /**
  * Creates a new asset and its first review request, either sent for review
@@ -133,6 +136,7 @@ export async function POST(request: Request) {
       productType: data.productType,
       channel: data.channel,
       affiliateName: data.affiliateName,
+      neededBy: data.neededBy,
       copy: data.copy,
       notes: data.notes,
       files: result.files,

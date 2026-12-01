@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { checkNeededBy, neededBySchema } from "@/lib/needed-by-validation";
 import { authenticateRequest } from "@/lib/auth";
 import { jsonError, parseJsonBody } from "@/lib/http";
 import { StorageNotConfiguredError } from "@/lib/r2";
@@ -13,6 +14,8 @@ import { readReviewId } from "@/lib/workflow-http";
 
 const resubmitSchema = z
   .object({
+    // The asset's launch date, which the marketer can move when revising.
+    neededBy: neededBySchema,
     copy: z.string().trim().max(50_000, "Copy is too long.").default(""),
     notes: z.string().trim().max(10_000, "Notes are too long.").default(""),
     // In display order. Each entry is either a fresh upload or the id of a
@@ -29,7 +32,8 @@ const resubmitSchema = z
   .refine(
     (value) => value.draft || value.copy.length > 0 || value.files.length > 0,
     { message: "Add copy or at least one file to review.", path: ["copy"] },
-  );
+  )
+  .superRefine((value, ctx) => checkNeededBy(value, !value.draft, ctx));
 
 /**
  * Submits a revised version of a rejected request as the asset's next review
@@ -55,6 +59,7 @@ export async function POST(
     if ("error" in resolved) return resolved.error;
 
     const result = await resubmitReview(user, id, {
+      neededBy: data.neededBy,
       copy: data.copy,
       notes: data.notes,
       files: resolved.files,

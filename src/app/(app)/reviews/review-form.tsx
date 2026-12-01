@@ -17,6 +17,7 @@ import type {
 import type { Guideline } from "@/lib/guideline-types";
 import { MAX_AFFILIATE_NAME_LENGTH } from "@/lib/affiliate";
 import { CHANNEL_LABELS, PRODUCT_TYPE_LABELS } from "@/lib/labels";
+import { todayIn } from "@/lib/needed-by";
 import { findMissingRules, type CopyRule } from "@/lib/rule-matching";
 import {
   ALLOWED_CONTENT_TYPES,
@@ -42,6 +43,8 @@ export type InitialValues = {
   /** Empty when starting from a template, which has no channel. */
   channel: Channel | "";
   affiliateName: string | null;
+  /** The asset's launch date, "YYYY-MM-DD". */
+  neededBy: string | null;
   copy: string;
   notes: string;
   files: { id: string; filename: string; sizeBytes: number }[];
@@ -290,6 +293,8 @@ function ReviewFormFields({
     const data = new FormData(form.current!);
     setProgress(asDraft ? "Saving draft…" : "Submitting…");
     const content = {
+      // The launch date belongs to the asset but can change on any version.
+      neededBy: data.get("neededBy") || undefined,
       copy: copy.trim(),
       notes: data.get("notes"),
       files,
@@ -533,6 +538,11 @@ function ReviewFormFields({
         </>
       )}
 
+      <NeededByField
+        defaultValue={initial?.neededBy ?? undefined}
+        className={fieldClass}
+      />
+
       <div>
         <span className="text-sm font-medium">Media</span>
         <p className="text-sm text-zinc-600">
@@ -656,7 +666,7 @@ function ReviewFormFields({
         <p className="text-sm text-zinc-600">
           {assetIsFixed
             ? "Say what you changed in response to the rejection."
-            : "Channel, audience, launch date, or anything else worth knowing."}
+            : "Audience, placement, or anything else worth knowing."}
         </p>
         <textarea
           id="notes"
@@ -839,6 +849,41 @@ function CopyChecks({
           );
         })}
       </ul>
+    </div>
+  );
+}
+
+/**
+ * The launch date. Uncontrolled, and read from the form when saving. Required
+ * to submit (a draft may leave it empty), and cannot be in the past by the
+ * browser's own calendar.
+ */
+function NeededByField({
+  defaultValue,
+  className,
+}: {
+  defaultValue?: string;
+  className: string;
+}) {
+  return (
+    <div>
+      <label htmlFor="neededBy" className="text-sm font-medium">
+        Needed by
+      </label>
+      <p className="text-sm text-zinc-600">The date this goes live.</p>
+      <input
+        id="neededBy"
+        name="neededBy"
+        type="date"
+        required
+        // The server cannot know the browser's date, so the minimum is set
+        // once the field is in the page.
+        ref={(input) => {
+          if (input) input.min = todayIn();
+        }}
+        defaultValue={defaultValue}
+        className={`${className} max-w-48`}
+      />
     </div>
   );
 }

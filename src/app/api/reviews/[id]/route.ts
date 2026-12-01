@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { checkNeededBy, neededBySchema } from "@/lib/needed-by-validation";
 import { CHANNELS, PRODUCT_TYPES } from "@/db/schema";
 import { MAX_AFFILIATE_NAME_LENGTH } from "@/lib/affiliate";
 import { authenticateRequest } from "@/lib/auth";
@@ -65,6 +66,8 @@ const updateDraftSchema = z
         `The affiliate name can be at most ${MAX_AFFILIATE_NAME_LENGTH} characters.`,
       )
       .optional(),
+    // Can change on any version.
+    neededBy: neededBySchema,
     copy: z.string().trim().max(50_000, "Copy is too long.").default(""),
     notes: z.string().trim().max(10_000, "Notes are too long.").default(""),
     // In display order: fresh uploads, or ids of files already on the draft.
@@ -84,7 +87,8 @@ const updateDraftSchema = z
   .refine(
     (value) => !value.submit || value.copy.length > 0 || value.files.length > 0,
     { message: "Add copy or at least one file to review.", path: ["copy"] },
-  );
+  )
+  .superRefine((value, ctx) => checkNeededBy(value, value.submit, ctx));
 
 /** Saves a draft, and with `submit: true` sends it for review. Author only. */
 export async function PATCH(request: Request, { params }: Context) {
@@ -108,6 +112,7 @@ export async function PATCH(request: Request, { params }: Context) {
       productType: data.productType,
       channel: data.channel,
       affiliateName: data.affiliateName,
+      neededBy: data.neededBy,
       copy: data.copy,
       notes: data.notes,
       files: resolved.files,

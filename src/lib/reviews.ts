@@ -76,6 +76,7 @@ function selectReviews(where: SQL | undefined, ...orderBy: SQL[]) {
       productType: reviewAssets.productType,
       channel: reviewAssets.channel,
       affiliateName: reviewAssets.affiliateName,
+      neededBy: reviewAssets.neededBy,
       status: reviewRequests.status,
       createdAt: reviewRequests.createdAt,
       updatedAt: reviewRequests.updatedAt,
@@ -107,6 +108,7 @@ export const REVIEW_SORTS = [
   "status",
   "reviewer",
   "files",
+  "neededBy",
   "date",
 ] as const;
 export type ReviewSort = (typeof REVIEW_SORTS)[number];
@@ -123,10 +125,15 @@ export type ReviewListOptions = {
   dir: SortDirection;
 };
 
-export const DEFAULT_LIST_OPTIONS: ReviewListOptions = {
-  sort: "date",
-  dir: "desc",
-};
+/**
+ * Open requests start with the soonest launch date first, which is the order
+ * to review them in. Decided ones start with the most recent decision.
+ */
+export function defaultListOptions(view: ReviewView): ReviewListOptions {
+  return view === "open"
+    ? { sort: "neededBy", dir: "asc" }
+    : { sort: "date", dir: "desc" };
+}
 
 /** The direction a column starts in when it is first chosen. */
 export function defaultDirection(sort: ReviewSort): SortDirection {
@@ -135,14 +142,15 @@ export function defaultDirection(sort: ReviewSort): SortDirection {
 
 /**
  * Reads `q`, `sort` and `dir` from URL parameters. Anything missing or
- * unrecognised falls back to the default rather than failing.
+ * unrecognised falls back to the view's default rather than failing.
  */
 export function parseListOptions(
   get: (name: string) => string | null | undefined,
+  view: ReviewView,
 ): ReviewListOptions {
   const sort =
     REVIEW_SORTS.find((candidate) => candidate === get("sort")) ??
-    DEFAULT_LIST_OPTIONS.sort;
+    defaultListOptions(view).sort;
   const dir =
     SORT_DIRECTIONS.find((candidate) => candidate === get("dir")) ??
     defaultDirection(sort);
@@ -155,14 +163,14 @@ export function parseListOptions(
  * "approved" / "rejected": requests with that decision. A rejected request
  * stays in the rejected list after its asset has been resubmitted.
  * The "date" sort means submitted date for open requests and decision date
- * for the others. Newest first unless options say otherwise.
+ * for the others. See defaultListOptions for the order without options.
  *
  * A reviewer gets every request in the view; a marketer only their own.
  */
 export async function listReviews(
   viewer: CurrentUser,
   view: ReviewView,
-  options: ReviewListOptions = DEFAULT_LIST_OPTIONS,
+  options: ReviewListOptions = defaultListOptions(view),
 ) {
   const inView =
     view === "open"
@@ -188,6 +196,7 @@ export async function listReviews(
     status: sql`${reviewRequests.status}`,
     reviewer: sql`lower(${reviewer.name})`,
     files: sql`count(${reviewFiles.id})`,
+    neededBy: sql`${reviewAssets.neededBy}`,
     date:
       view === "open"
         ? sql`${reviewRequests.createdAt}`
@@ -209,8 +218,8 @@ export async function listReviews(
 }
 
 /**
- * The requests this reviewer has claimed and not yet decided, longest-held
- * first.
+ * The requests this reviewer has claimed and not yet decided: soonest launch
+ * date first, then longest-held.
  */
 export async function listClaimedBy(user: CurrentUser) {
   return selectReviews(
@@ -218,6 +227,7 @@ export async function listClaimedBy(user: CurrentUser) {
       eq(reviewRequests.status, "in_review"),
       eq(reviewRequests.claimedBy, user.id),
     ),
+    sql`${reviewAssets.neededBy} asc nulls last`,
     asc(reviewRequests.claimedAt),
   );
 }
@@ -254,6 +264,7 @@ export async function getReview(id: string, viewer: CurrentUser) {
       productType: reviewAssets.productType,
       channel: reviewAssets.channel,
       affiliateName: reviewAssets.affiliateName,
+      neededBy: reviewAssets.neededBy,
       copy: reviewRequests.copy,
       notes: reviewRequests.notes,
       status: reviewRequests.status,
@@ -448,6 +459,8 @@ export async function createReview(
     channel: Channel;
     /** Required when channel is "affiliate"; ignored otherwise. */
     affiliateName?: string;
+    /** The launch date, "YYYY-MM-DD". Only a draft may leave it out. */
+    neededBy?: string;
     copy: string;
     notes: string;
     files: VerifiedFile[];
@@ -469,6 +482,7 @@ export async function createReview(
         channel: input.channel,
         affiliateName:
           input.channel === "affiliate" ? (input.affiliateName ?? null) : null,
+        neededBy: input.neededBy ?? null,
         createdBy: user.id,
       })
       .returning({ id: reviewAssets.id });
@@ -570,6 +584,8 @@ export async function resubmitReview(
   user: CurrentUser,
   previousId: string,
   input: {
+    /** A new launch date for the asset; left out, it keeps its current one. */
+    neededBy?: string;
     copy: string;
     notes: string;
     files: ResubmittedFile[];
@@ -643,6 +659,12 @@ export async function resubmitReview(
         .returning({ id: reviewRequests.id });
 
       await insertFiles(tx, review.id, files);
+      if (input.neededBy) {
+        await tx
+          .update(reviewAssets)
+          .set({ neededBy: input.neededBy })
+          .where(eq(reviewAssets.id, previous.assetId));
+      }
       if (!input.asDraft) {
         await linkAiCheck(tx, {
           checkId: input.aiCheckId,
@@ -672,6 +694,7 @@ export async function resubmitReview(
  * Saves changes to a draft, and optionally sends it for review. Only its
  * author can, and only while it is still a draft. The title, product type and
  * channel can change on a first version; later versions keep the asset's.
+ * The launch date can change on any version.
  */
 export async function updateDraft(
   user: CurrentUser,
@@ -681,6 +704,7 @@ export async function updateDraft(
     productType?: ProductType;
     channel?: Channel;
     affiliateName?: string;
+    neededBy?: string;
     copy: string;
     notes: string;
     files: ResubmittedFile[];
@@ -781,6 +805,12 @@ export async function updateDraft(
               ? (input.affiliateName ?? null)
               : null,
         })
+        .where(eq(reviewAssets.id, draft.assetId));
+    }
+    if (input.neededBy) {
+      await tx
+        .update(reviewAssets)
+        .set({ neededBy: input.neededBy })
         .where(eq(reviewAssets.id, draft.assetId));
     }
 

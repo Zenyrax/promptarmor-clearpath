@@ -62,7 +62,7 @@ opening files.
 | Table | What it holds |
 | --- | --- |
 | `users` | Email, name, password hash, role |
-| `review_assets` | A piece of marketing material: title, product type, channel (and affiliate name), who created it |
+| `review_assets` | A piece of marketing material: title, product type, channel (and affiliate name), launch date, who created it |
 | `review_requests` | One submission of an asset for review: version number, copy, notes, status, reviewer, decision |
 | `review_files` | A file uploaded to R2 and attached to one review request |
 | `copy_rules` | An automated check: a phrase that copy for one product type must contain |
@@ -190,6 +190,20 @@ Choosing "Affiliate partner" shows a required field for the partner's name,
 which is stored with the asset, shown to reviewers ("Affiliate: …"), and
 given to the automated review. Switching to another channel clears it.
 
+### Needed by
+
+Every request asks for the date the material goes live. It belongs to the
+asset, carries over when a rejected request is resubmitted, and can be moved
+then (or while editing a draft). Sending a request requires a date that has
+not passed; a draft may leave it empty. It is stored as a plain calendar
+date, so "today" is always the viewer's own.
+
+Reviewers see it as a column ("Overdue by 2 days" in red, "Today" to "In 2
+days" in amber, later dates in grey), and on the request page. The Open tab
+and "In review by you" list the soonest date first, so the top of the queue
+is what to review next. Approved and rejected requests show only the date.
+Requests created before this existed show "Not set".
+
 ### Guidelines
 
 Compliance writes guidance per product type on `/guidelines`, in plain
@@ -245,7 +259,7 @@ on `/rules`.
 | `POST /api/auth/login` | anyone | Sign in, sets the session cookie |
 | `POST /api/auth/logout` | anyone | Clears the session cookie |
 | `GET /api/reviews?view=open\|approved\|rejected` | signed in | Requests awaiting a decision, or those with that decision |
-| …with `&q=`, `&sort=`, `&dir=asc\|desc` | signed in | Search title and submitter; sort by `title`, `product`, `submittedBy`, `status`, `reviewer`, `files` or `date` |
+| …with `&q=`, `&sort=`, `&dir=asc\|desc` | signed in | Search title and submitter; sort by `title`, `product`, `submittedBy`, `neededBy`, `status`, `reviewer`, `files` or `date` (Open defaults to `neededBy` ascending; the others to `date` descending) |
 | `GET /api/reviews?view=mine` | compliance | Requests the reviewer has claimed and not yet decided |
 | `POST /api/reviews` | marketer | Create an asset and its first request (`draft: true` saves it as a draft) |
 | `PATCH /api/reviews/[id]` | the author | Save changes to a draft (`submit: true` sends it for review) |

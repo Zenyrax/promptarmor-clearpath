@@ -3,14 +3,15 @@ import { Suspense } from "react";
 import Form from "next/form";
 import Link from "next/link";
 import { DateTime } from "@/components/date-time";
+import { NeededBy } from "@/components/needed-by";
 import { StatusBadge } from "@/components/status-badge";
 import { requireUser } from "@/lib/auth";
 import { CHANNEL_LABELS, PRODUCT_TYPE_LABELS } from "@/lib/labels";
 import {
-  DEFAULT_LIST_OPTIONS,
   MAX_SEARCH_LENGTH,
   REVIEW_VIEWS,
   defaultDirection,
+  defaultListOptions,
   listClaimedBy,
   listDrafts,
   listReviews,
@@ -74,12 +75,29 @@ const EMPTY_MESSAGES: Record<ReviewView, string> = {
 
 type ListState = ReviewListOptions & { view: ReviewView };
 
+/** Whether the list is in its tab's default order. */
+function isDefaultSort({ view, sort, dir }: ListState) {
+  const defaults = defaultListOptions(view);
+  return sort === defaults.sort && dir === defaults.dir;
+}
+
+/**
+ * The same search on another tab. A sort the user chose carries over; the
+ * default order is swapped for the other tab's default.
+ */
+function switchTab(state: ListState, view: ReviewView): ListState {
+  return isDefaultSort(state)
+    ? { ...state, ...defaultListOptions(view), view }
+    : { ...state, view };
+}
+
 /** The list URL for a given tab, search and sort, leaving out defaults. */
-function listHref({ view, q, sort, dir }: ListState) {
+function listHref(state: ListState) {
+  const { view, q, sort, dir } = state;
   const params = new URLSearchParams();
   if (view !== "open") params.set("view", view);
   if (q) params.set("q", q);
-  if (sort !== DEFAULT_LIST_OPTIONS.sort || dir !== DEFAULT_LIST_OPTIONS.dir) {
+  if (!isDefaultSort(state)) {
     params.set("sort", sort);
     params.set("dir", dir);
   }
@@ -97,7 +115,7 @@ async function Reviews({ searchParams }: { searchParams: SearchParams }) {
   };
   const view: ReviewView =
     REVIEW_VIEWS.find((candidate) => candidate === param("view")) ?? "open";
-  const state: ListState = { view, ...parseListOptions(param) };
+  const state: ListState = { view, ...parseListOptions(param, view) };
 
   const [reviews, claimed, drafts] = await Promise.all([
     listReviews(user, view, state),
@@ -153,8 +171,8 @@ async function Reviews({ searchParams }: { searchParams: SearchParams }) {
             {VIEWS.map((item) => (
               <Link
                 key={item.view}
-                // Switching tabs keeps the search and sort.
-                href={listHref({ ...state, view: item.view })}
+                // Switching tabs keeps the search, and the sort if chosen.
+                href={listHref(switchTab(state, item.view))}
                 aria-current={item.view === view ? "page" : undefined}
                 className={`rounded-md px-3 py-1.5 text-sm font-medium ${
                   item.view === view
@@ -225,9 +243,7 @@ function SearchForm({
   /** A marketer only ever sees their own, so searching by submitter is moot. */
   ownRequestsOnly: boolean;
 }) {
-  const sorted =
-    state.sort !== DEFAULT_LIST_OPTIONS.sort ||
-    state.dir !== DEFAULT_LIST_OPTIONS.dir;
+  const sorted = !isDefaultSort(state);
 
   return (
     <Form action="/reviews" role="search" className="flex items-center gap-2">
@@ -304,6 +320,9 @@ function ReviewsTable({
             <Th sort="submittedBy" state={sortState}>
               Submitted by
             </Th>
+            <Th sort="neededBy" state={sortState}>
+              Needed by
+            </Th>
             {showStatusAndReviewer && (
               <>
                 <Th sort="status" state={sortState}>
@@ -346,6 +365,14 @@ function ReviewsTable({
               </td>
               <td className="px-4 py-3 whitespace-nowrap text-zinc-600">
                 {review.submittedBy}
+              </td>
+              <td className="px-4 py-3 whitespace-nowrap">
+                <NeededBy
+                  neededBy={review.neededBy}
+                  decided={
+                    review.status === "approved" || review.status === "rejected"
+                  }
+                />
               </td>
               {showStatusAndReviewer && (
                 <>
@@ -399,7 +426,8 @@ function Th({
 
   const active = state.sort === sort;
   // Clicking the active column flips it; a new column starts in its natural
-  // direction (A to Z for text, newest or most first for dates and counts).
+  // direction (A to Z for text, soonest launch date first, newest or most
+  // first for other dates and counts).
   const nextDir = active
     ? state.dir === "asc"
       ? "desc"

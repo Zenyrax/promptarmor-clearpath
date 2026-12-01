@@ -4,6 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
 import { DateTime } from "@/components/date-time";
+import { NeededBy } from "@/components/needed-by";
 import { StatusBadge } from "@/components/status-badge";
 import { requireUser } from "@/lib/auth";
 import { listRulesFor } from "@/lib/copy-rules";
@@ -78,6 +79,14 @@ async function ReviewDetails({ params }: { params: Params }) {
             <DateTime date={review.createdAt} />
           </>
         )}
+      </p>
+      <p className="mt-1 text-sm text-zinc-600">
+        Needed by{" "}
+        <NeededBy
+          neededBy={review.neededBy}
+          layout="inline"
+          decided={review.status === "approved" || review.status === "rejected"}
+        />
       </p>
 
       {review.status === "draft" && (

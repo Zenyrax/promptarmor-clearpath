@@ -106,6 +106,36 @@ function ago(days: number, hours = 0) {
   return new Date(NOW - (days * 24 + hours) * 3_600_000);
 }
 
+/** "YYYY-MM-DD" for `days` from today, by this machine's calendar. */
+function dateIn(days: number, from = new Date(NOW)) {
+  const date = new Date(from);
+  date.setDate(date.getDate() + days);
+  // en-CA formats dates as YYYY-MM-DD.
+  return date.toLocaleDateString("en-CA");
+}
+
+/**
+ * Launch dates for the requests still in progress, in days from today, spread
+ * so the queue shows every urgency: overdue, today, the next couple of days,
+ * and later. Any other asset launches 10 days after it was first submitted.
+ */
+const NEEDED_IN: Record<string, number> = {
+  "rewards-landing": -1,
+  "youtube-preroll": -2,
+  "student-card-tiktok": 0,
+  "balance-transfer-mail": 1,
+  "homebuyerhq-calculator": 1,
+  "loanladder-listing": 2,
+  "creditcraft-newsletter": 3,
+  "wedding-loan-search": 4,
+  "ratehub-blog": 5,
+  "pay-off-debt-email": 6,
+  "credit-builder-display": 9,
+  "refinance-search": 12,
+  "platinum-holiday-email": 14,
+  "mortgage-landing-refresh": 21,
+};
+
 const issue = (
   severity: AiCheckIssue["severity"],
   quote: string,
@@ -1202,6 +1232,10 @@ async function main() {
           productType: asset.product,
           channel: asset.channel,
           affiliateName: asset.affiliate ?? null,
+          neededBy:
+            asset.key in NEEDED_IN
+              ? dateIn(NEEDED_IN[asset.key])
+              : dateIn(10, asset.versions[0].at),
           createdBy: owner.id,
           createdAt: asset.versions[0].at,
         });

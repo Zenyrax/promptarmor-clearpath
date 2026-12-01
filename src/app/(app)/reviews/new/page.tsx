@@ -78,6 +78,7 @@ async function MarketerOnly({ searchParams }: { searchParams: SearchParams }) {
                 productType: template.productType,
                 channel: "",
                 affiliateName: null,
+                neededBy: null,
                 copy: template.body,
                 notes: "",
                 files: [],

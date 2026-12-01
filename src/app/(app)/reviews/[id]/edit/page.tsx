@@ -80,6 +80,7 @@ async function EditDraft({ params }: { params: Params }) {
           productType: review.productType,
           channel: review.channel,
           affiliateName: review.affiliateName,
+          neededBy: review.neededBy,
           copy: review.copy,
           notes: review.notes,
           files: review.files.map(({ id, filename, sizeBytes }) => ({
