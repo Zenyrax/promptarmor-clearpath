@@ -25,6 +25,7 @@ if (existsSync(".env.local")) {
 
 const SEED_USERS: { email: string; name: string; role: UserRole }[] = [
   { email: "marketer@example.com", name: "Morgan Lee", role: "marketer" },
+  { email: "marketer2@example.com", name: "Priya Shah", role: "marketer" },
   { email: "compliance@example.com", name: "Casey Patel", role: "compliance" },
   { email: "compliance2@example.com", name: "Jordan Kim", role: "compliance" },
 ];

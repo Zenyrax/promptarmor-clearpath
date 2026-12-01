@@ -14,9 +14,28 @@ Postgres for data, Cloudflare R2 for uploaded files.
 5. Create the two development users: `npm run db:seed`
 6. Run the app: `npm run dev`
 
-The seeded users are `marketer@example.com` (Morgan Lee),
-`compliance@example.com` (Casey Patel) and `compliance2@example.com`
-(Jordan Kim). Their password is `SEED_USER_PASSWORD` from `.env.local`.
+The seeded users are two marketers, `marketer@example.com` (Morgan Lee) and
+`marketer2@example.com` (Priya Shah), and two compliance reviewers,
+`compliance@example.com` (Casey Patel) and `compliance2@example.com` (Jordan
+Kim). Their password is `SEED_USER_PASSWORD` from `.env.local`.
+
+### Demo data
+
+```bash
+npm run db:seed:demo
+```
+
+Adds about thirty pieces of marketing material for presenting the app:
+every product and channel (including five affiliate partners), every status,
+version chains that were rejected and resubmitted (one twice), requests in
+review with each reviewer (some with draft notes), drafts, notifications,
+automated review results, and generated banner images in R2. Timestamps are
+spread over the last six weeks, relative to when you run it.
+
+Re-running replaces the previous demo data and leaves anything else alone.
+The automated review results in the demo data are written by hand to show
+the range of outcomes; they were not produced by the model. Banner images
+need the `R2_*` settings; without them the rest is still seeded.
 
 ### Cloudflare R2
 
@@ -295,4 +314,5 @@ brand green so a status never reads as decoration.
 | `npm run db:up` | Start the Postgres container |
 | `npm run db:generate` | Generate a migration after editing the schema |
 | `npm run db:migrate` | Apply migrations |
-| `npm run db:seed` | Create or reset the development users |
+| `npm run db:seed` | Create or reset the development users, starter guidelines and templates |
+| `npm run db:seed:demo` | Also add the demo data (safe to re-run) |
