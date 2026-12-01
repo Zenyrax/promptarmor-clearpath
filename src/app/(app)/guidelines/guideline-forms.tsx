@@ -84,10 +84,6 @@ export function AddGuidelineForm() {
         <label htmlFor="guideline-text" className="text-sm font-medium">
           Guideline
         </label>
-        <p className="text-sm text-zinc-600">
-          Write it the way you would explain it to a marketer. It does not
-          need exact wording to match.
-        </p>
         <textarea
           id="guideline-text"
           required

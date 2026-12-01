@@ -104,10 +104,6 @@ export function AddTemplateForm() {
         <label htmlFor="template-body" className="text-sm font-medium">
           Template copy
         </label>
-        <p className="text-sm text-zinc-600">
-          Use [square brackets] for the parts a marketer should fill in, such
-          as [rate] or [end date].
-        </p>
         <textarea
           id="template-body"
           required
