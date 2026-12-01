@@ -18,6 +18,7 @@
     "@aws-sdk/client-s3": "^3.1181.0",
     "@aws-sdk/s3-request-presigner": "^3.1181.0",
     "@node-rs/argon2": "^2.2.2",
+    "diff": "^9.0.0",
     "drizzle-orm": "^0.45.4",
     "jose": "^6.2.19",
     "next": "16.4.6",

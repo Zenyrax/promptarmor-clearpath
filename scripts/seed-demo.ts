@@ -1101,9 +1101,19 @@ function hoursAfter(date: Date, hours: number) {
   return new Date(date.getTime() + hours * 3_600_000);
 }
 
-function contentHash(copy: string, keys: string[]) {
+/** The same fingerprint as contentHash in src/lib/ai-check.ts. */
+function contentHash(asset: Asset, version: Version, keys: string[]) {
   return createHash("sha256")
-    .update(JSON.stringify([copy.trim(), keys]))
+    .update(
+      JSON.stringify([
+        asset.product,
+        asset.channel,
+        asset.channel === "affiliate" ? (asset.affiliate ?? "") : "",
+        version.copy.trim(),
+        (version.notes ?? "").trim(),
+        keys,
+      ]),
+    )
     .digest("hex");
 }
 
@@ -1327,7 +1337,7 @@ async function main() {
               summary: ai.summary,
               issues: ai.issues,
               skippedFiles: [],
-              contentHash: contentHash(version.copy, keys),
+              contentHash: contentHash(asset, version, keys),
               model: "demo-seed",
               createdAt: version.at,
             });
@@ -1350,6 +1360,27 @@ async function main() {
                   ? "open"
                   : "acknowledged",
               createdAt: decidedAt,
+            });
+          }
+
+          // The reviewer who rejected the previous version is told this one
+          // is ready. Recent ones are unread.
+          const previous = asset.versions[index - 1];
+          if (
+            version.state !== "draft" &&
+            previous?.state === "rejected" &&
+            previous.reviewer
+          ) {
+            await tx.insert(notifications).values({
+              userId: person(previous.reviewer).id,
+              reviewRequestId: requestId,
+              heading: "A new version is ready for review",
+              body: `${owner.name} submitted version ${index + 1} of “${asset.title}”.`,
+              status:
+                NOW - version.at.getTime() < 3 * 24 * 3_600_000
+                  ? "open"
+                  : "acknowledged",
+              createdAt: version.at,
             });
           }
         }

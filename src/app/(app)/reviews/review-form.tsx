@@ -674,6 +674,9 @@ function ReviewFormFields({
           rows={4}
           maxLength={10000}
           defaultValue={initial?.notes}
+          // The automated review reads the notes too, so a change means it
+          // must run again.
+          onChange={contentChanged}
           className={fieldClass}
         />
       </div>

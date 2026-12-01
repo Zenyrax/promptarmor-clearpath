@@ -187,6 +187,14 @@ async function Reviews({ searchParams }: { searchParams: SearchParams }) {
           <SearchForm state={state} ownRequestsOnly={user.role === "marketer"} />
         </div>
 
+        {reviews.length > 0 && (
+          <p className="mt-3 text-sm text-zinc-600 wrap-anywhere" role="status">
+            {reviews.length} {view}{" "}
+            {reviews.length === 1 ? "request" : "requests"}
+            {state.q && <> matching “{state.q}”</>}
+          </p>
+        )}
+
         {reviews.length === 0 ? (
           <div className="mt-3 rounded-lg border border-dashed border-zinc-300 bg-white px-6 py-12 text-center">
             {state.q ? (

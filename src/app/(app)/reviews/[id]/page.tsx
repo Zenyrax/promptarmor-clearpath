@@ -10,17 +10,29 @@ import { requireUser } from "@/lib/auth";
 import { listRulesFor } from "@/lib/copy-rules";
 import { CHANNEL_LABELS, PRODUCT_TYPE_LABELS } from "@/lib/labels";
 import { StorageNotConfiguredError, presignDownload } from "@/lib/r2";
-import { getReview, type ReviewDetail } from "@/lib/reviews";
+import {
+  getComparisonBase,
+  getReview,
+  type ReviewDetail,
+} from "@/lib/reviews";
 import { findMissingRules } from "@/lib/rule-matching";
 import { formatBytes } from "@/lib/uploads";
 import { ReturnToDraftButton } from "./review-actions";
 import { ReviewPanel } from "./review-panel";
+import { VersionChanges } from "./version-changes";
 
 export const metadata: Metadata = { title: "Review request" };
 
 type Params = Promise<{ id: string }>;
+type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
-export default function ReviewPage({ params }: { params: Params }) {
+export default function ReviewPage({
+  params,
+  searchParams,
+}: {
+  params: Params;
+  searchParams: SearchParams;
+}) {
   return (
     <div className="mx-auto max-w-3xl">
       <Link
@@ -32,22 +44,31 @@ export default function ReviewPage({ params }: { params: Params }) {
       <Suspense
         fallback={<p className="mt-6 text-sm text-zinc-500">Loading…</p>}
       >
-        <ReviewDetails params={params} />
+        <ReviewDetails params={params} searchParams={searchParams} />
       </Suspense>
     </div>
   );
 }
 
-async function ReviewDetails({ params }: { params: Params }) {
+async function ReviewDetails({
+  params,
+  searchParams,
+}: {
+  params: Params;
+  searchParams: SearchParams;
+}) {
   const user = await requireUser();
 
   const id = z.uuid().safeParse((await params).id);
   const review = id.success ? await getReview(id.data, user) : null;
   if (!review) notFound();
 
-  const [files, rules] = await Promise.all([
+  // ?compare=<id> picks the earlier version to show changes against.
+  const compare = z.uuid().safeParse((await searchParams).compare);
+  const [files, rules, base] = await Promise.all([
     withDownloadUrls(review.files),
     listRulesFor(review.productType),
+    getComparisonBase(review, compare.success ? compare.data : undefined),
   ]);
   const missingRuleIds = new Set(
     findMissingRules(review.copy, rules).map((rule) => rule.id),
@@ -159,6 +180,8 @@ async function ReviewDetails({ params }: { params: Params }) {
         </div>
       )}
 
+      {base && <VersionChanges review={review} base={base} />}
+
       <Section title={`Media (${files.length})`}>
         {files.length === 0 ? (
           <Empty>No files were attached.</Empty>
@@ -253,7 +276,7 @@ async function ReviewDetails({ params }: { params: Params }) {
 
       <Section title="Notes for compliance">
         {review.notes ? (
-          <p className="text-sm leading-6 whitespace-pre-wrap wrap-anywhere">
+          <p className="rounded-lg border border-zinc-200 bg-white p-4 text-sm leading-6 whitespace-pre-wrap wrap-anywhere">
             {review.notes}
           </p>
         ) : (

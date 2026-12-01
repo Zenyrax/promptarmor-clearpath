@@ -94,6 +94,12 @@ export async function resolveSubmittedFiles(
   user: CurrentUser,
   submitted: z.infer<typeof submittedFileSchema>[],
 ): Promise<{ files: ResubmittedFile[] } | { error: Response }> {
+  const keptIds = submitted.flatMap((file) =>
+    "fileId" in file ? [file.fileId] : [],
+  );
+  if (new Set(keptIds).size !== keptIds.length) {
+    return { error: jsonError(400, "The same file was listed twice.") };
+  }
   const uploads = submitted.flatMap((file) => ("key" in file ? [file] : []));
   const verified = await verifyUploadedFiles(user, uploads);
   if ("error" in verified) return verified;

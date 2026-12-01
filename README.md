@@ -125,6 +125,13 @@ version. An asset can have only one request awaiting a decision at a time.
   from the rejected version are kept unless removed.
 - Every request page shows the asset's version history, with each earlier
   decision and its notes, to both roles.
+- From version 2 on, a request page also shows "What changed since version
+  N": a one-line summary ("Copy edited: 30 words added, 7 removed · 1 file
+  updated") that opens with "Show changes" to the earlier version's decision
+  notes, the copy with removed text struck through in red and added text
+  in green (whole words, so "5.99%" is never split), and each file marked
+  added, updated (a new file under the same name), removed or unchanged. It compares with the previous version by default; `?compare=<id>`
+  picks another earlier one (`src/lib/version-diff.ts`).
 
 Each step is one `UPDATE` guarded by the state it depends on
 (`src/lib/reviews.ts`), so two reviewers clicking at the same moment cannot
@@ -154,7 +161,9 @@ It is advisory only: it decides whether the marketer sees a warning, never
 the outcome. If the check cannot run (no key, an outage, a refusal) the
 submission goes ahead and the request simply has no AI result. Video files
 are not checked. A result is attached to a request only if the submitted
-content is exactly what was checked.
+content is exactly what was checked: product, channel and affiliate, copy,
+notes and the stored files. Each time a request is sent, any result from an
+earlier send (before it was taken back to draft) is detached first.
 
 The prompt and model call are in `src/lib/ai-check.ts`. It needs
 `ANTHROPIC_PLATFORM_API_KEY` in `.env.local`; copy and attachments are sent
@@ -163,7 +172,10 @@ to Anthropic's API for each check.
 ### Notifications
 
 When a reviewer approves or rejects a request, the marketer who submitted it
-gets a notification, saved in the same transaction as the decision.
+gets a notification, saved in the same transaction as the decision. When a
+marketer sends the next version of a rejected request (directly, or by
+submitting a saved draft of it), the reviewer who rejected the previous
+version is told it is ready for review. Saving a draft does not notify.
 
 - A **bell** in the header shows a red dot while the user has unread
   notifications. Clicking it opens a panel listing them, newest first.

@@ -103,14 +103,37 @@ export type AiCheckResult = {
   skippedFiles: { filename: string; reason: string }[];
 };
 
+/** Everything the check judged, apart from compliance's guidelines. */
+export type CheckedContent = {
+  productType: ProductType;
+  channel: Channel;
+  affiliateName?: string | null;
+  copy: string;
+  notes: string;
+  /** The stored files, in order. */
+  fileKeys: string[];
+};
+
 /**
- * A fingerprint of what was checked: the copy and the stored files, in order.
- * A check is attached to a request only if the request's content hashes to
- * the same value, so a result is never shown against content it did not see.
+ * A fingerprint of what was checked: the product, channel (and affiliate),
+ * copy, notes and stored files, in order. A check is attached to a request
+ * only if the request's content hashes to the same value, so a result is
+ * never shown against content it did not see.
  */
-export function contentHash(copy: string, fileKeys: string[]) {
+export function contentHash(content: CheckedContent) {
   return createHash("sha256")
-    .update(JSON.stringify([copy.trim(), fileKeys]))
+    .update(
+      JSON.stringify([
+        content.productType,
+        content.channel,
+        content.channel === "affiliate"
+          ? (content.affiliateName?.trim() ?? "")
+          : "",
+        content.copy.trim(),
+        content.notes.trim(),
+        content.fileKeys,
+      ]),
+    )
     .digest("hex");
 }
 
@@ -160,10 +183,7 @@ async function loadAttachments(files: VerifiedFile[]) {
             source: {
               type: "base64",
               media_type: file.contentType as
-                | "image/png"
-                | "image/jpeg"
-                | "image/gif"
-                | "image/webp",
+                "image/png" | "image/jpeg" | "image/gif" | "image/webp",
               data,
             },
           }
@@ -278,10 +298,10 @@ export async function runAiCheck(
       summary: parsed.summary,
       issues: parsed.issues,
       skippedFiles: skipped,
-      contentHash: contentHash(
-        input.copy,
-        input.files.map((file) => file.r2Key),
-      ),
+      contentHash: contentHash({
+        ...input,
+        fileKeys: input.files.map((file) => file.r2Key),
+      }),
       model: MODEL,
     })
     .returning({ id: aiChecks.id });
@@ -298,20 +318,23 @@ export async function runAiCheck(
 type Executor = Pick<typeof db, "update">;
 
 /**
- * Attaches a check to the request it was run for, if it is this user's,
- * unused, and its content matches what was actually submitted. Does nothing
- * otherwise: a missing or stale check simply leaves the request without one.
+ * Records which check goes with a request that is being sent for review.
+ * Any check left over from an earlier send of the same request (before it
+ * was taken back to draft and changed) is detached first, so a stale result
+ * is never shown. Then the given check is attached if it is this user's,
+ * unused, and its content matches what is actually being sent. Otherwise the
+ * request simply has no check.
  */
 export async function linkAiCheck(
   executor: Executor,
-  input: {
+  input: Omit<CheckedContent, "fileKeys"> & {
     checkId: string | undefined;
     userId: string;
     reviewRequestId: string;
-    copy: string;
     files: VerifiedFile[];
   },
 ) {
+  await detachAiChecks(executor, input.reviewRequestId);
   if (!input.checkId) return;
   await executor
     .update(aiChecks)
@@ -323,13 +346,27 @@ export async function linkAiCheck(
         isNull(aiChecks.reviewRequestId),
         eq(
           aiChecks.contentHash,
-          contentHash(
-            input.copy,
-            input.files.map((file) => file.r2Key),
-          ),
+          contentHash({
+            ...input,
+            fileKeys: input.files.map((file) => file.r2Key),
+          }),
         ),
       ),
     );
+}
+
+/**
+ * Unlinks any check from a request, for when its content may change (it is
+ * taken back to draft). The checks themselves are kept.
+ */
+export async function detachAiChecks(
+  executor: Executor,
+  reviewRequestId: string,
+) {
+  await executor
+    .update(aiChecks)
+    .set({ reviewRequestId: null })
+    .where(eq(aiChecks.reviewRequestId, reviewRequestId));
 }
 
 /** The check recorded for a request, if there is one. */

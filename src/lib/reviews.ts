@@ -15,6 +15,7 @@ import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db";
 import {
   OPEN_REVIEW_STATUSES,
+  notifications,
   type Channel,
   type ProductType,
   type ReviewDecision,
@@ -357,6 +358,53 @@ export async function getReview(id: string, viewer: CurrentUser) {
 export type ReviewDetail = NonNullable<Awaited<ReturnType<typeof getReview>>>;
 
 /**
+ * An earlier version of the same asset to compare `review` against: the one
+ * chosen by `baseId`, or by default the version just before it. Only versions
+ * in `review.history` qualify, so the viewer's visibility rules carry over
+ * (nobody can compare against someone else's draft). A `baseId` that is not
+ * one of them falls back to the default. Returns null when there is no
+ * earlier version to compare with.
+ */
+export async function getComparisonBase(review: ReviewDetail, baseId?: string) {
+  const earlier = review.history.filter(
+    (entry) => entry.version < review.version,
+  );
+  const entry =
+    earlier.find((candidate) => candidate.id === baseId) ??
+    earlier[earlier.length - 1];
+  if (!entry) return null;
+
+  const [[base], files] = await Promise.all([
+    db
+      .select({ copy: reviewRequests.copy })
+      .from(reviewRequests)
+      .where(eq(reviewRequests.id, entry.id))
+      .limit(1),
+    db
+      .select({
+        r2Key: reviewFiles.r2Key,
+        filename: reviewFiles.filename,
+        sizeBytes: reviewFiles.sizeBytes,
+      })
+      .from(reviewFiles)
+      .where(eq(reviewFiles.reviewRequestId, entry.id))
+      .orderBy(asc(reviewFiles.position), asc(reviewFiles.createdAt)),
+  ]);
+  return {
+    ...entry,
+    copy: base.copy,
+    files,
+    earlier,
+    // Whether the viewer picked this version rather than getting the default.
+    chosen: entry.id === baseId,
+  };
+}
+
+export type ComparisonBase = NonNullable<
+  Awaited<ReturnType<typeof getComparisonBase>>
+>;
+
+/**
  * Files already stored on one of the user's own requests, by id. Used to
  * check kept files before they are resubmitted. Ids that are not on
  * `requestId`, or whose asset belongs to someone else, are simply absent.
@@ -376,7 +424,10 @@ export async function getOwnFiles(
       sizeBytes: reviewFiles.sizeBytes,
     })
     .from(reviewFiles)
-    .innerJoin(reviewRequests, eq(reviewRequests.id, reviewFiles.reviewRequestId))
+    .innerJoin(
+      reviewRequests,
+      eq(reviewRequests.id, reviewFiles.reviewRequestId),
+    )
     .innerJoin(reviewAssets, eq(reviewAssets.id, reviewRequests.assetId))
     .where(
       and(
@@ -494,7 +545,11 @@ export async function createReview(
         checkId: input.aiCheckId,
         userId: user.id,
         reviewRequestId: review.id,
+        productType: input.productType,
+        channel: input.channel,
+        affiliateName: input.affiliateName,
         copy: input.copy,
+        notes: input.notes,
         files: input.files,
       });
     }
@@ -507,8 +562,7 @@ export async function createReview(
  * the request being revised (the rejected version, or the draft itself).
  */
 export type ResubmittedFile =
-  | { kind: "new"; file: VerifiedFile }
-  | { kind: "kept"; fileId: string };
+  { kind: "new"; file: VerifiedFile } | { kind: "kept"; fileId: string };
 
 /**
  * Turns the submitted list into the files to store, in order. Kept files must
@@ -560,9 +614,66 @@ async function resolveFiles(
   return files;
 }
 
+const NEW_VERSION_HEADING = "A new version is ready for review";
+
+/**
+ * Tells the reviewer who rejected the previous version that the next one has
+ * been sent and is ready for review. Nothing happens for a first version, or
+ * if the previous version was not rejected by anyone (which should not occur).
+ */
+async function notifyRejectingReviewer(
+  tx: Transaction,
+  user: CurrentUser,
+  sent: { assetId: string; version: number; requestId: string },
+) {
+  if (sent.version < 2) return;
+  const [previous] = await tx
+    .select({
+      reviewerId: reviewRequests.claimedBy,
+      status: reviewRequests.status,
+      title: reviewAssets.title,
+    })
+    .from(reviewRequests)
+    .innerJoin(reviewAssets, eq(reviewAssets.id, reviewRequests.assetId))
+    .where(
+      and(
+        eq(reviewRequests.assetId, sent.assetId),
+        eq(reviewRequests.version, sent.version - 1),
+      ),
+    )
+    .limit(1);
+  if (!previous?.reviewerId || previous.status !== "rejected") return;
+
+  // Once per version: taking it back to draft and sending it again is not
+  // news to the reviewer.
+  const [alreadyTold] = await tx
+    .select({ id: notifications.id })
+    .from(notifications)
+    .where(
+      and(
+        eq(notifications.userId, previous.reviewerId),
+        eq(notifications.reviewRequestId, sent.requestId),
+        eq(notifications.heading, NEW_VERSION_HEADING),
+      ),
+    )
+    .limit(1);
+  if (alreadyTold) return;
+
+  await createNotification(tx, {
+    userId: previous.reviewerId,
+    reviewRequestId: sent.requestId,
+    heading: NEW_VERSION_HEADING,
+    body: `${user.name} submitted version ${sent.version} of \u201c${previous.title}\u201d.`,
+  });
+}
+
 export type ResubmitResult =
   | { ok: true; id: string }
-  | { ok: false; reason: "not_found" | "conflict" | "invalid"; message: string };
+  | {
+      ok: false;
+      reason: "not_found" | "conflict" | "invalid";
+      message: string;
+    };
 
 /**
  * Submits a revised version of a rejected request's asset as the next review
@@ -573,7 +684,10 @@ export async function resubmitReview(
   user: CurrentUser,
   previousId: string,
   input: {
-    /** A new launch date for the asset; left out, it keeps its current one. */
+    /**
+     * A new launch date for the asset. Required to send (the route checks);
+     * a draft may leave it out, keeping the asset's current one.
+     */
     neededBy?: string;
     copy: string;
     notes: string;
@@ -592,6 +706,9 @@ export async function resubmitReview(
           version: reviewRequests.version,
           status: reviewRequests.status,
           assetOwnerId: reviewAssets.createdBy,
+          productType: reviewAssets.productType,
+          channel: reviewAssets.channel,
+          affiliateName: reviewAssets.affiliateName,
         })
         .from(reviewRequests)
         .innerJoin(reviewAssets, eq(reviewAssets.id, reviewRequests.assetId))
@@ -622,7 +739,8 @@ export async function resubmitReview(
         return {
           ok: false,
           reason: "conflict",
-          message: "A newer version of this request has already been submitted.",
+          message:
+            "A newer version of this request has already been submitted.",
         };
       }
 
@@ -659,8 +777,18 @@ export async function resubmitReview(
           checkId: input.aiCheckId,
           userId: user.id,
           reviewRequestId: review.id,
+          // A later version keeps the asset's product and channel.
+          productType: previous.productType,
+          channel: previous.channel,
+          affiliateName: previous.affiliateName,
           copy: input.copy,
+          notes: input.notes,
           files,
+        });
+        await notifyRejectingReviewer(tx, user, {
+          assetId: previous.assetId,
+          version: previous.version + 1,
+          requestId: review.id,
         });
       }
       return { ok: true, id: review.id };
@@ -710,13 +838,18 @@ export async function updateDraft(
         version: reviewRequests.version,
         status: reviewRequests.status,
         createdBy: reviewRequests.createdBy,
+        productType: reviewAssets.productType,
+        channel: reviewAssets.channel,
+        affiliateName: reviewAssets.affiliateName,
       })
       .from(reviewRequests)
+      .innerJoin(reviewAssets, eq(reviewAssets.id, reviewRequests.assetId))
       .where(eq(reviewRequests.id, id))
       .limit(1);
 
-    // Someone else's draft is reported the same way as one that is not there.
-    if (!draft || (draft.status === "draft" && draft.createdBy !== user.id)) {
+    // Someone else's request, draft or not, is reported the same way as one
+    // that is not there.
+    if (!draft || draft.createdBy !== user.id) {
       return {
         ok: false,
         reason: "not_found",
@@ -727,7 +860,8 @@ export async function updateDraft(
       return {
         ok: false,
         reason: "conflict",
-        message: "This request has already been submitted and cannot be edited.",
+        message:
+          "This request has already been submitted and cannot be edited.",
       };
     }
 
@@ -761,19 +895,41 @@ export async function updateDraft(
       return {
         ok: false,
         reason: "conflict",
-        message: "This request has already been submitted and cannot be edited.",
+        message:
+          "This request has already been submitted and cannot be edited.",
       };
     }
 
     await tx.delete(reviewFiles).where(eq(reviewFiles.reviewRequestId, id));
     await insertFiles(tx, id, files);
     if (input.submit) {
+      // A first version may be changing its product and channel in this
+      // same save; a later version keeps the asset's.
+      // (The same condition as the asset update below.)
+      const asset =
+        draft.version === 1 && input.title && input.productType && input.channel
+          ? {
+              productType: input.productType,
+              channel: input.channel,
+              affiliateName: input.affiliateName,
+            }
+          : draft;
       await linkAiCheck(tx, {
         checkId: input.aiCheckId,
         userId: user.id,
         reviewRequestId: id,
+        productType: asset.productType,
+        channel: asset.channel,
+        affiliateName: asset.affiliateName,
         copy: input.copy,
+        notes: input.notes,
         files,
+      });
+      // A draft of a later version was saved first and is only now sent.
+      await notifyRejectingReviewer(tx, user, {
+        assetId: draft.assetId,
+        version: draft.version,
+        requestId: id,
       });
     }
 
@@ -866,7 +1022,7 @@ export async function returnToDraft(
 
 function isUniqueViolation(error: unknown) {
   // Postgres error 23505; the ORM may wrap the driver error in `cause`.
-  for (let e = error as { code?: string; cause?: unknown } | undefined; e; ) {
+  for (let e = error as { code?: string; cause?: unknown } | undefined; e;) {
     if (e.code === "23505") return true;
     e = e.cause as typeof e;
   }
