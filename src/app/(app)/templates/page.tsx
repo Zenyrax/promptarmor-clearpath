@@ -12,10 +12,6 @@ export default function TemplatesPage() {
   return (
     <div className="mx-auto max-w-3xl">
       <h1 className="text-xl font-semibold tracking-tight">Templates</h1>
-      <p className="mt-1 text-sm text-zinc-600">
-        Pre-written copy from compliance for each product. Marketers can
-        start a request from a template instead of a blank page.
-      </p>
       <Suspense
         fallback={<p className="mt-6 text-sm text-zinc-500">Loading…</p>}
       >
@@ -34,6 +30,12 @@ async function Templates() {
 
   return (
     <>
+      <p className="mt-1 text-sm text-zinc-600">
+        {canManage
+          ? "Pre-written copy for each product that marketers can use."
+          : "Pre-written copy for each product."}
+      </p>
+
       {canManage && <AddTemplateForm />}
 
       {PRODUCT_TYPES.map((type) => (

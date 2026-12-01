@@ -12,11 +12,6 @@ export default function GuidelinesPage() {
   return (
     <div className="mx-auto max-w-3xl">
       <h1 className="text-xl font-semibold tracking-tight">Guidelines</h1>
-      <p className="mt-1 text-sm text-zinc-600">
-        Compliance&apos;s guidance for each product. Marketers see the
-        relevant guidelines while writing a request, and the automated review
-        uses them when it checks a submission.
-      </p>
       <Suspense
         fallback={<p className="mt-6 text-sm text-zinc-500">Loading…</p>}
       >
@@ -34,6 +29,12 @@ async function Guidelines() {
 
   return (
     <>
+      <p className="mt-1 text-sm text-zinc-600">
+        {canManage
+          ? "Compliance's guidance for each product, visible to marketers and guides the automated review process."
+          : "Compliance guidelines for each product."}
+      </p>
+
       {canManage && <AddGuidelineForm />}
 
       {PRODUCT_TYPES.map((type) => (
