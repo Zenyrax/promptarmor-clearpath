@@ -6,6 +6,7 @@ import {
   eq,
   ilike,
   inArray,
+  isNull,
   max,
   ne,
   or,
@@ -17,8 +18,8 @@ import { db } from "@/db";
 import {
   OPEN_REVIEW_STATUSES,
   notifications,
+  products,
   type Channel,
-  type ProductType,
   type ReviewDecision,
   reviewAssets,
   reviewFiles,
@@ -30,7 +31,7 @@ import type { CurrentUser } from "./auth";
 import { createNotification } from "./notifications";
 
 // Data model: a review asset (a piece of marketing material, with a title and
-// product type) has one or more review requests. Each request is one
+// product) has one or more review requests. Each request is one
 // submission of it (copy, notes, files) and carries its own claim and
 // decision. A rejected asset is revised by adding the next request.
 //
@@ -74,7 +75,8 @@ function selectReviews(where: SQL | undefined, ...orderBy: SQL[]) {
       assetId: reviewRequests.assetId,
       version: reviewRequests.version,
       title: reviewAssets.title,
-      productType: reviewAssets.productType,
+      productId: reviewAssets.productId,
+      productName: products.name,
       channel: reviewAssets.channel,
       affiliateName: reviewAssets.affiliateName,
       neededBy: reviewAssets.neededBy,
@@ -88,6 +90,7 @@ function selectReviews(where: SQL | undefined, ...orderBy: SQL[]) {
     })
     .from(reviewRequests)
     .innerJoin(reviewAssets, eq(reviewAssets.id, reviewRequests.assetId))
+    .innerJoin(products, eq(products.id, reviewAssets.productId))
     .innerJoin(submitter, eq(submitter.id, reviewRequests.createdBy))
     .leftJoin(reviewer, eq(reviewer.id, reviewRequests.claimedBy))
     .where(where)
@@ -111,10 +114,15 @@ export type SortDirection = (typeof SORT_DIRECTIONS)[number];
 export const MAX_SEARCH_LENGTH = 100;
 
 export type ReviewListOptions = {
-  /** Matches anywhere in the title or the submitter's name, ignoring case. */
+  /**
+   * Matches anywhere in the title, the product's name or the submitter's
+   * name, ignoring case.
+   */
   q?: string;
   sort: ReviewSort;
   dir: SortDirection;
+  /** Open view only: just the requests no reviewer has claimed yet. */
+  unclaimed?: boolean;
 };
 
 /**
@@ -133,8 +141,9 @@ export function defaultDirection(sort: ReviewSort): SortDirection {
 }
 
 /**
- * Reads `q`, `sort` and `dir` from URL parameters. Anything missing or
- * unrecognised falls back to the view's default rather than failing.
+ * Reads `q`, `sort`, `dir` and `unclaimed` (the open view's filter, "1" to
+ * turn it on) from URL parameters. Anything missing or unrecognised falls
+ * back to the view's default rather than failing.
  */
 export function parseListOptions(
   get: (name: string) => string | null | undefined,
@@ -147,11 +156,13 @@ export function parseListOptions(
     SORT_DIRECTIONS.find((candidate) => candidate === get("dir")) ??
     defaultDirection(sort);
   const q = get("q")?.trim().slice(0, MAX_SEARCH_LENGTH);
-  return { q: q || undefined, sort, dir };
+  const unclaimed = view === "open" && get("unclaimed") === "1";
+  return { q: q || undefined, sort, dir, unclaimed };
 }
 
 /**
- * "open": everything still awaiting a decision.
+ * "open": everything still awaiting a decision, or with `unclaimed` only
+ * what nobody has claimed yet.
  * "approved" / "rejected": requests with that decision. A rejected request
  * stays in the rejected list after its asset has been resubmitted.
  * The "date" sort means submitted date for open requests and decision date
@@ -165,9 +176,11 @@ export async function listReviews(
   options: ReviewListOptions = defaultListOptions(view),
 ) {
   const inView =
-    view === "open"
-      ? inArray(reviewRequests.status, [...OPEN_REVIEW_STATUSES])
-      : eq(reviewRequests.status, view);
+    view !== "open"
+      ? eq(reviewRequests.status, view)
+      : options.unclaimed
+        ? eq(reviewRequests.status, "pending")
+        : inArray(reviewRequests.status, [...OPEN_REVIEW_STATUSES]);
 
   let matches: SQL | undefined;
   if (options.q) {
@@ -175,14 +188,14 @@ export async function listReviews(
     const pattern = `%${options.q.replace(/[\\%_]/g, "\\$&")}%`;
     matches = or(
       ilike(reviewAssets.title, pattern),
+      ilike(products.name, pattern),
       ilike(submitter.name, pattern),
     );
   }
 
   const sortColumns: Record<ReviewSort, SQL> = {
     title: sql`lower(${reviewAssets.title})`,
-    // As text, so it sorts alphabetically rather than in enum order.
-    product: sql`${reviewAssets.productType}::text`,
+    product: sql`lower(${products.name})`,
     submittedBy: sql`lower(${submitter.name})`,
     // Enum order, which is the order of the workflow.
     status: sql`${reviewRequests.status}`,
@@ -252,7 +265,8 @@ export async function getReview(id: string, viewer: CurrentUser) {
       assetId: reviewRequests.assetId,
       version: reviewRequests.version,
       title: reviewAssets.title,
-      productType: reviewAssets.productType,
+      productId: reviewAssets.productId,
+      productName: products.name,
       channel: reviewAssets.channel,
       affiliateName: reviewAssets.affiliateName,
       neededBy: reviewAssets.neededBy,
@@ -273,6 +287,7 @@ export async function getReview(id: string, viewer: CurrentUser) {
     })
     .from(reviewRequests)
     .innerJoin(reviewAssets, eq(reviewAssets.id, reviewRequests.assetId))
+    .innerJoin(products, eq(products.id, reviewAssets.productId))
     .innerJoin(submitter, eq(submitter.id, reviewRequests.createdBy))
     .leftJoin(reviewer, eq(reviewer.id, reviewRequests.claimedBy))
     .where(eq(reviewRequests.id, id))
@@ -443,6 +458,19 @@ export async function getOwnFiles(
 /** A newly uploaded object is already attached to some request. */
 export class FileAlreadyAttachedError extends Error {}
 
+/** The chosen product does not exist or has been archived. */
+export class ProductNotAvailableError extends Error {}
+
+/** Whether a product exists and can still be chosen for new requests. */
+async function isActiveProduct(tx: Transaction, productId: string) {
+  const [row] = await tx
+    .select({ id: products.id })
+    .from(products)
+    .where(and(eq(products.id, productId), isNull(products.archivedAt)))
+    .limit(1);
+  return Boolean(row);
+}
+
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 function assertMarketer(user: CurrentUser) {
@@ -496,7 +524,8 @@ export async function createReview(
   user: CurrentUser,
   input: {
     title: string;
-    productType: ProductType;
+    /** Must be an active (not archived) product. */
+    productId: string;
     channel: Channel;
     /** Required when channel is "affiliate"; ignored otherwise. */
     affiliateName?: string;
@@ -513,13 +542,16 @@ export async function createReview(
   assertMarketer(user);
 
   return db.transaction(async (tx) => {
+    if (!(await isActiveProduct(tx, input.productId))) {
+      throw new ProductNotAvailableError();
+    }
     await assertNotAttached(tx, input.files);
 
     const [asset] = await tx
       .insert(reviewAssets)
       .values({
         title: input.title,
-        productType: input.productType,
+        productId: input.productId,
         channel: input.channel,
         affiliateName:
           input.channel === "affiliate" ? (input.affiliateName ?? null) : null,
@@ -546,7 +578,7 @@ export async function createReview(
         checkId: input.aiCheckId,
         userId: user.id,
         reviewRequestId: review.id,
-        productType: input.productType,
+        productId: input.productId,
         channel: input.channel,
         affiliateName: input.affiliateName,
         copy: input.copy,
@@ -707,7 +739,7 @@ export async function resubmitReview(
           version: reviewRequests.version,
           status: reviewRequests.status,
           assetOwnerId: reviewAssets.createdBy,
-          productType: reviewAssets.productType,
+          productId: reviewAssets.productId,
           channel: reviewAssets.channel,
           affiliateName: reviewAssets.affiliateName,
         })
@@ -779,7 +811,7 @@ export async function resubmitReview(
           userId: user.id,
           reviewRequestId: review.id,
           // A later version keeps the asset's product and channel.
-          productType: previous.productType,
+          productId: previous.productId,
           channel: previous.channel,
           affiliateName: previous.affiliateName,
           copy: input.copy,
@@ -810,7 +842,7 @@ export async function resubmitReview(
 
 /**
  * Saves changes to a draft, and optionally sends it for review. Only its
- * author can, and only while it is still a draft. The title, product type and
+ * author can, and only while it is still a draft. The title, product and
  * channel can change on a first version; later versions keep the asset's.
  * The launch date can change on any version.
  */
@@ -819,7 +851,8 @@ export async function updateDraft(
   id: string,
   input: {
     title?: string;
-    productType?: ProductType;
+    /** Must be an active product. */
+    productId?: string;
     channel?: Channel;
     affiliateName?: string;
     neededBy?: string;
@@ -839,7 +872,7 @@ export async function updateDraft(
         version: reviewRequests.version,
         status: reviewRequests.status,
         createdBy: reviewRequests.createdBy,
-        productType: reviewAssets.productType,
+        productId: reviewAssets.productId,
         channel: reviewAssets.channel,
         affiliateName: reviewAssets.affiliateName,
       })
@@ -863,6 +896,22 @@ export async function updateDraft(
         reason: "conflict",
         message:
           "This request has already been submitted and cannot be edited.",
+      };
+    }
+
+    // A first version may switch product, but only to one still offered.
+    // (Keeping a product that was archived after the draft was saved is
+    // fine.)
+    if (
+      draft.version === 1 &&
+      input.productId &&
+      input.productId !== draft.productId &&
+      !(await isActiveProduct(tx, input.productId))
+    ) {
+      return {
+        ok: false,
+        reason: "invalid",
+        message: "That product is no longer offered. Choose another.",
       };
     }
 
@@ -908,9 +957,9 @@ export async function updateDraft(
       // same save; a later version keeps the asset's.
       // (The same condition as the asset update below.)
       const asset =
-        draft.version === 1 && input.title && input.productType && input.channel
+        draft.version === 1 && input.title && input.productId && input.channel
           ? {
-              productType: input.productType,
+              productId: input.productId,
               channel: input.channel,
               affiliateName: input.affiliateName,
             }
@@ -919,7 +968,7 @@ export async function updateDraft(
         checkId: input.aiCheckId,
         userId: user.id,
         reviewRequestId: id,
-        productType: asset.productType,
+        productId: asset.productId,
         channel: asset.channel,
         affiliateName: asset.affiliateName,
         copy: input.copy,
@@ -937,14 +986,14 @@ export async function updateDraft(
     if (
       draft.version === 1 &&
       input.title &&
-      input.productType &&
+      input.productId &&
       input.channel
     ) {
       await tx
         .update(reviewAssets)
         .set({
           title: input.title,
-          productType: input.productType,
+          productId: input.productId,
           channel: input.channel,
           affiliateName:
             input.channel === "affiliate"

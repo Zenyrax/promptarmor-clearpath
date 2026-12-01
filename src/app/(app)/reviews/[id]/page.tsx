@@ -7,15 +7,9 @@ import { DateTime } from "@/components/date-time";
 import { NeededBy } from "@/components/needed-by";
 import { StatusBadge } from "@/components/status-badge";
 import { requireUser } from "@/lib/auth";
-import { listRulesFor } from "@/lib/copy-rules";
-import { CHANNEL_LABELS, PRODUCT_TYPE_LABELS } from "@/lib/labels";
+import { CHANNEL_LABELS } from "@/lib/labels";
 import { StorageNotConfiguredError, presignDownload } from "@/lib/r2";
-import {
-  getComparisonBase,
-  getReview,
-  type ReviewDetail,
-} from "@/lib/reviews";
-import { findMissingRules } from "@/lib/rule-matching";
+import { getComparisonBase, getReview, type ReviewDetail } from "@/lib/reviews";
 import { formatBytes } from "@/lib/uploads";
 import { ReturnToDraftButton } from "./review-actions";
 import { ReviewPanel } from "./review-panel";
@@ -65,14 +59,10 @@ async function ReviewDetails({
 
   // ?compare=<id> picks the earlier version to show changes against.
   const compare = z.uuid().safeParse((await searchParams).compare);
-  const [files, rules, base] = await Promise.all([
+  const [files, base] = await Promise.all([
     withDownloadUrls(review.files),
-    listRulesFor(review.productType),
     getComparisonBase(review, compare.success ? compare.data : undefined),
   ]);
-  const missingRuleIds = new Set(
-    findMissingRules(review.copy, rules).map((rule) => rule.id),
-  );
   const storageMissing = files.some((file) => file.url === null);
 
   return (
@@ -84,12 +74,11 @@ async function ReviewDetails({
         <StatusBadge status={review.status} />
       </div>
       <p className="mt-1 text-sm text-zinc-600">
-        {PRODUCT_TYPE_LABELS[review.productType]} ·{" "}
+        {review.productName} ·{" "}
         {review.channel === "affiliate" && review.affiliateName
           ? `Affiliate: ${review.affiliateName}`
           : CHANNEL_LABELS[review.channel]}{" "}
-        · Version {review.version}{" "}
-        ·{" "}
+        · Version {review.version} ·{" "}
         {review.status === "draft" ? (
           <>
             Draft last saved <DateTime date={review.updatedAt} />
@@ -144,8 +133,8 @@ async function ReviewDetails({
       {review.canReturnToDraft && (
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-zinc-200 bg-white p-4">
           <p className="text-sm text-zinc-600">
-            Need to change something? Until a reviewer claims this, you can
-            take it back to draft. Reviewers will stop seeing it.
+            Need to change something? Until a reviewer claims this, you can take
+            it back to draft. Reviewers will stop seeing it.
           </p>
           <ReturnToDraftButton reviewId={review.id} />
         </div>
@@ -189,8 +178,7 @@ async function ReviewDetails({
           <>
             {storageMissing && (
               <p role="alert" className="mb-3 text-sm text-red-700">
-                File storage is not configured, so these files cannot be
-                opened.
+                File storage is not configured, so these files cannot be opened.
               </p>
             )}
             <ul className="space-y-4">
@@ -241,39 +229,6 @@ async function ReviewDetails({
         </Section>
       )}
 
-      {rules.length > 0 && (
-        <Section
-          title={`Automated checks (${rules.length - missingRuleIds.size} of ${rules.length} passed)`}
-        >
-          <ul className="divide-y divide-zinc-100 rounded-lg border border-zinc-200 bg-white text-sm">
-            {rules.map((rule) => {
-              const missing = missingRuleIds.has(rule.id);
-              return (
-                <li key={rule.id} className="flex gap-3 px-4 py-2.5">
-                  <span
-                    className={`shrink-0 font-medium ${missing ? "text-amber-700" : "text-emerald-700"}`}
-                  >
-                    {missing ? "Missing" : "Found"}
-                  </span>
-                  <span className="min-w-0 wrap-anywhere">
-                    “{rule.phrase}”
-                    {rule.description && (
-                      <span className="block text-zinc-600">
-                        {rule.description}
-                      </span>
-                    )}
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
-          <p className="mt-2 text-xs text-zinc-500">
-            Checked against the current rules for{" "}
-            {PRODUCT_TYPE_LABELS[review.productType].toLowerCase()} copy.
-          </p>
-        </Section>
-      )}
-
       <Section title="Notes for compliance">
         {review.notes ? (
           <p className="rounded-lg border border-zinc-200 bg-white p-4 text-sm leading-6 whitespace-pre-wrap wrap-anywhere">
@@ -317,7 +272,8 @@ async function ReviewDetails({
                     {entry.decidedAt && entry.reviewer && (
                       <>
                         {" "}
-                        · {entry.status === "approved"
+                        ·{" "}
+                        {entry.status === "approved"
                           ? "Approved"
                           : "Rejected"}{" "}
                         by {entry.reviewer} on{" "}
@@ -370,8 +326,8 @@ function AiCheckSummary({ check }: { check: ReviewDetail["aiCheck"] }) {
   if (!check) {
     return (
       <Empty>
-        No AI pre-check was recorded for this version. The check may have
-        been unavailable when it was submitted.
+        No AI pre-check was recorded for this version. The check may have been
+        unavailable when it was submitted.
       </Empty>
     );
   }

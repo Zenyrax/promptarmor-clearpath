@@ -3,8 +3,8 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
-import { listRulesByProduct } from "@/lib/copy-rules";
 import { listGuidelinesByProduct } from "@/lib/guidelines";
+import { listActiveProducts } from "@/lib/products";
 import { getTemplate } from "@/lib/templates";
 import { ReviewForm } from "../review-form";
 
@@ -45,11 +45,16 @@ async function MarketerOnly({ searchParams }: { searchParams: SearchParams }) {
   await requireRole("marketer");
 
   // `?template=<id>` starts the request from one of compliance's templates:
-  // its product type and wording are filled in for the marketer to adapt.
+  // its product and wording are filled in for the marketer to adapt.
   const templateId = z.uuid().safeParse((await searchParams).template);
-  const template = templateId.success
-    ? await getTemplate(templateId.data)
-    : null;
+  const [products, guidelines, found] = await Promise.all([
+    listActiveProducts(),
+    listGuidelinesByProduct(),
+    templateId.success ? getTemplate(templateId.data) : null,
+  ]);
+  // A template whose product has been archived cannot start a request.
+  const product = products.find((option) => option.id === found?.productId);
+  const template = product ? found : null;
 
   return (
     <>
@@ -75,7 +80,8 @@ async function MarketerOnly({ searchParams }: { searchParams: SearchParams }) {
           template
             ? {
                 title: "",
-                productType: template.productType,
+                productId: template.productId,
+                productName: product?.name ?? "",
                 channel: "",
                 affiliateName: null,
                 neededBy: null,
@@ -85,8 +91,8 @@ async function MarketerOnly({ searchParams }: { searchParams: SearchParams }) {
               }
             : undefined
         }
-        rules={await listRulesByProduct()}
-        guidelines={await listGuidelinesByProduct()}
+        products={products}
+        guidelines={guidelines}
       />
     </>
   );

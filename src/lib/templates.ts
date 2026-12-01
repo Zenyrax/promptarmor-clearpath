@@ -1,7 +1,7 @@
 import "server-only";
-import { asc, eq, sql } from "drizzle-orm";
+import { asc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { PRODUCT_TYPES, templates, type ProductType } from "@/db/schema";
+import { templates } from "@/db/schema";
 import type { CurrentUser } from "./auth";
 import type { Template } from "./template-types";
 
@@ -14,35 +14,66 @@ function assertCompliance(user: CurrentUser) {
   }
 }
 
-export type TemplatesByProduct = Record<ProductType, Template[]>;
+/** Templates keyed by product id. A product with none is simply absent. */
+export type TemplatesByProduct = Record<string, Template[]>;
 
-/** Every template, grouped by product type, oldest first within each. */
+/** Every template, grouped by product, oldest first within each. */
 export async function listTemplatesByProduct(): Promise<TemplatesByProduct> {
   const rows = await db
     .select({
       id: templates.id,
-      productType: templates.productType,
+      productId: templates.productId,
       name: templates.name,
       body: templates.body,
     })
     .from(templates)
     .orderBy(asc(templates.createdAt), asc(templates.id));
 
-  const grouped = Object.fromEntries(
-    PRODUCT_TYPES.map((type) => [type, [] as Template[]]),
-  ) as TemplatesByProduct;
-  for (const { productType, ...template } of rows) {
-    grouped[productType].push(template);
+  const grouped: TemplatesByProduct = {};
+  for (const { productId, ...template } of rows) {
+    (grouped[productId] ??= []).push(template);
   }
   return grouped;
 }
 
-/** One template with its product type, or null. Used to start a request from it. */
+/** The templates of just these products, grouped by product id. */
+export async function listTemplatesForProducts(
+  productIds: string[],
+): Promise<TemplatesByProduct> {
+  if (productIds.length === 0) return {};
+  const rows = await db
+    .select({
+      id: templates.id,
+      productId: templates.productId,
+      name: templates.name,
+      body: templates.body,
+    })
+    .from(templates)
+    .where(inArray(templates.productId, productIds))
+    .orderBy(asc(templates.createdAt), asc(templates.id));
+
+  const grouped: TemplatesByProduct = {};
+  for (const { productId, ...item } of rows) {
+    (grouped[productId] ??= []).push(item);
+  }
+  return grouped;
+}
+
+/** One product's templates, oldest first. */
+export async function listTemplatesFor(productId: string) {
+  return db
+    .select({ id: templates.id, name: templates.name, body: templates.body })
+    .from(templates)
+    .where(eq(templates.productId, productId))
+    .orderBy(asc(templates.createdAt), asc(templates.id));
+}
+
+/** One template with its product, or null. Used to start a request from it. */
 export async function getTemplate(id: string) {
   const [template] = await db
     .select({
       id: templates.id,
-      productType: templates.productType,
+      productId: templates.productId,
       name: templates.name,
       body: templates.body,
     })
@@ -54,7 +85,8 @@ export async function getTemplate(id: string) {
 
 export async function createTemplate(
   user: CurrentUser,
-  input: { productType: ProductType; name: string; body: string },
+  // The caller checks the product exists.
+  input: { productId: string; name: string; body: string },
 ) {
   assertCompliance(user);
   const [template] = await db

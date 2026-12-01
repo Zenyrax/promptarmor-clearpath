@@ -4,8 +4,9 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
-import { listRulesByProduct } from "@/lib/copy-rules";
 import { listGuidelinesByProduct } from "@/lib/guidelines";
+import { listActiveProducts } from "@/lib/products";
+import { withOwnProduct } from "@/lib/product-types";
 import { getReview } from "@/lib/reviews";
 import { ReviewForm } from "../../review-form";
 
@@ -49,9 +50,7 @@ async function EditDraft({ params }: { params: Params }) {
       </Link>
       <h1 className="mt-3 text-xl font-semibold tracking-tight">Edit draft</h1>
       <p className="mt-1 text-sm text-zinc-600">
-        {review.version > 1
-          ? `Draft of version ${review.version}. `
-          : ""}
+        {review.version > 1 ? `Draft of version ${review.version}. ` : ""}
         Only you can see this until you submit it.
       </p>
 
@@ -68,7 +67,10 @@ async function EditDraft({ params }: { params: Params }) {
       )}
 
       <ReviewForm
-        rules={await listRulesByProduct()}
+        products={withOwnProduct(await listActiveProducts(), {
+          id: review.productId,
+          name: review.productName,
+        })}
         guidelines={await listGuidelinesByProduct()}
         target={{
           kind: "draft",
@@ -77,7 +79,8 @@ async function EditDraft({ params }: { params: Params }) {
         }}
         initial={{
           title: review.title,
-          productType: review.productType,
+          productId: review.productId,
+          productName: review.productName,
           channel: review.channel,
           affiliateName: review.affiliateName,
           neededBy: review.neededBy,

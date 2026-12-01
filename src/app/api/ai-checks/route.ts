@@ -1,10 +1,11 @@
 import { z } from "zod";
-import { CHANNELS, PRODUCT_TYPES } from "@/db/schema";
+import { CHANNELS } from "@/db/schema";
 import { AiCheckUnavailableError, runAiCheck } from "@/lib/ai-check";
 import { MAX_AFFILIATE_NAME_LENGTH } from "@/lib/affiliate";
 import { authenticateRequest } from "@/lib/auth";
 import { listGuidelinesFor } from "@/lib/guidelines";
 import { jsonError, parseJsonBody } from "@/lib/http";
+import { getProduct } from "@/lib/products";
 import { StorageNotConfiguredError } from "@/lib/r2";
 import { getOwnFiles, type VerifiedFile } from "@/lib/reviews";
 import {
@@ -16,7 +17,7 @@ import { MAX_FILES_PER_REQUEST } from "@/lib/uploads";
 
 const checkSchema = z
   .object({
-    productType: z.enum(PRODUCT_TYPES, "Choose a product type."),
+    productId: z.uuid("Choose a product."),
     channel: z.enum(CHANNELS, "Choose where this will be published."),
     affiliateName: z
       .string()
@@ -62,6 +63,10 @@ export async function POST(request: Request) {
   const { data, error } = await parseJsonBody(request, checkSchema);
   if (error) return error;
 
+  // An archived product is fine here: a draft may still be for one.
+  const product = await getProduct(data.productId);
+  if (!product) return jsonError(400, "Choose a product.");
+
   try {
     const uploads = data.files.flatMap((file) => ("key" in file ? [file] : []));
     const verified = await verifyUploadedFiles(user, uploads);
@@ -82,12 +87,13 @@ export async function POST(request: Request) {
     );
 
     const result = await runAiCheck(user, {
-      productType: data.productType,
+      productId: product.id,
+      productName: product.name,
       channel: data.channel,
       affiliateName: data.affiliateName,
       copy: data.copy,
       notes: data.notes,
-      guidelines: (await listGuidelinesFor(data.productType)).map(
+      guidelines: (await listGuidelinesFor(product.id)).map(
         (guideline) => guideline.text,
       ),
       files,

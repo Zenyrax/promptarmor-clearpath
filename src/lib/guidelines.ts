@@ -1,7 +1,7 @@
 import "server-only";
-import { asc, eq, sql } from "drizzle-orm";
+import { asc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { PRODUCT_TYPES, guidelines, type ProductType } from "@/db/schema";
+import { guidelines } from "@/db/schema";
 import type { CurrentUser } from "./auth";
 import type { Guideline } from "./guideline-types";
 
@@ -15,35 +15,62 @@ function assertCompliance(user: CurrentUser) {
   }
 }
 
-export type GuidelinesByProduct = Record<ProductType, Guideline[]>;
+/** Guidelines keyed by product id. A product with none is simply absent. */
+export type GuidelinesByProduct = Record<string, Guideline[]>;
 
-/** Every guideline, grouped by product type, oldest first within each. */
+/** Every guideline, grouped by product, oldest first within each. */
 export async function listGuidelinesByProduct(): Promise<GuidelinesByProduct> {
   const rows = await db
     .select({
       id: guidelines.id,
-      productType: guidelines.productType,
+      productId: guidelines.productId,
       text: guidelines.text,
     })
     .from(guidelines)
     .orderBy(asc(guidelines.createdAt), asc(guidelines.id));
 
-  const grouped = Object.fromEntries(
-    PRODUCT_TYPES.map((type) => [type, [] as Guideline[]]),
-  ) as GuidelinesByProduct;
-  for (const { productType, ...guideline } of rows) {
-    grouped[productType].push(guideline);
+  const grouped: GuidelinesByProduct = {};
+  for (const { productId, ...guideline } of rows) {
+    (grouped[productId] ??= []).push(guideline);
   }
   return grouped;
 }
 
-export async function listGuidelinesFor(productType: ProductType) {
-  return (await listGuidelinesByProduct())[productType];
+/** The guidelines of just these products, grouped by product id. */
+export async function listGuidelinesForProducts(
+  productIds: string[],
+): Promise<GuidelinesByProduct> {
+  if (productIds.length === 0) return {};
+  const rows = await db
+    .select({
+      id: guidelines.id,
+      productId: guidelines.productId,
+      text: guidelines.text,
+    })
+    .from(guidelines)
+    .where(inArray(guidelines.productId, productIds))
+    .orderBy(asc(guidelines.createdAt), asc(guidelines.id));
+
+  const grouped: GuidelinesByProduct = {};
+  for (const { productId, ...item } of rows) {
+    (grouped[productId] ??= []).push(item);
+  }
+  return grouped;
+}
+
+/** One product's guidelines, oldest first. */
+export async function listGuidelinesFor(productId: string) {
+  return db
+    .select({ id: guidelines.id, text: guidelines.text })
+    .from(guidelines)
+    .where(eq(guidelines.productId, productId))
+    .orderBy(asc(guidelines.createdAt), asc(guidelines.id));
 }
 
 export async function createGuideline(
   user: CurrentUser,
-  input: { productType: ProductType; text: string },
+  // The caller checks the product exists.
+  input: { productId: string; text: string },
 ) {
   assertCompliance(user);
   const [guideline] = await db

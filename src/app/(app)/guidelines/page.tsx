@@ -1,71 +1,95 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { PRODUCT_TYPES } from "@/db/schema";
+import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
-import { listGuidelinesByProduct } from "@/lib/guidelines";
-import { PRODUCT_TYPE_LABELS } from "@/lib/labels";
-import { AddGuidelineForm, GuidelineItem } from "./guideline-forms";
+import { listGuidelinesForProducts } from "@/lib/guidelines";
+import { parseProductSearch, searchActiveProducts } from "@/lib/products";
+import { ProductCount, ProductPager, ProductSearch } from "../product-browser";
+import { GuidelineItem } from "./guideline-forms";
 
 export const metadata: Metadata = { title: "Guidelines" };
 
-export default function GuidelinesPage() {
+type SearchParams = Promise<Record<string, string | string[] | undefined>>;
+
+export default function GuidelinesPage({
+  searchParams,
+}: {
+  searchParams: SearchParams;
+}) {
   return (
     <div className="mx-auto max-w-3xl">
       <h1 className="text-xl font-semibold tracking-tight">Guidelines</h1>
+      <p className="mt-1 text-sm text-zinc-600">
+        Compliance guidelines from the compliance team for each product.
+      </p>
       <Suspense
         fallback={<p className="mt-6 text-sm text-zinc-500">Loading…</p>}
       >
-        <Guidelines />
+        <Guidelines searchParams={searchParams} />
       </Suspense>
     </div>
   );
 }
 
-async function Guidelines() {
-  // Everyone can read the guidelines. Only compliance can change them.
+/**
+ * The marketers' read-only view. Compliance writes guidelines on each
+ * product's page, so they are sent there instead.
+ */
+async function Guidelines({ searchParams }: { searchParams: SearchParams }) {
   const user = await requireUser();
-  const canManage = user.role === "compliance";
-  const guidelines = await listGuidelinesByProduct();
+  if (user.role === "compliance") redirect("/products");
+
+  const params = await searchParams;
+  const search = parseProductSearch((name) => {
+    const value = params[name];
+    return Array.isArray(value) ? value[0] : value;
+  });
+  const result = await searchActiveProducts(search);
+  const guidelines = await listGuidelinesForProducts(
+    result.products.map((product) => product.id),
+  );
+  const state = { basePath: "/guidelines", q: search.q, ...result };
 
   return (
     <>
-      <p className="mt-1 text-sm text-zinc-600">
-        {canManage
-          ? "Compliance's guidance for each product, visible to marketers and guides the automated review process."
-          : "Compliance guidelines from the compliance team for each product."}
-      </p>
-
-      {canManage && <AddGuidelineForm />}
-
-      {PRODUCT_TYPES.map((type) => (
-        <section
-          key={type}
-          className="mt-8"
-          aria-labelledby={`guidelines-${type}`}
-        >
-          <h2 id={`guidelines-${type}`} className="text-sm font-semibold">
-            {PRODUCT_TYPE_LABELS[type]}
-            <span className="ml-2 font-normal text-zinc-500">
-              {guidelines[type].length}
-            </span>
-          </h2>
-          {guidelines[type].length === 0 ? (
-            <p className="mt-2 text-sm text-zinc-500">
-              No guidelines for this product yet.
-            </p>
-          ) : (
-            <ul className="mt-2 divide-y divide-zinc-100 rounded-lg border border-zinc-200 bg-white">
-              {guidelines[type].map((guideline) => (
-                <GuidelineItem
-                  key={guideline.id}
-                  guideline={guideline}
-                  canManage={canManage}
-                />
-              ))}
-            </ul>
-          )}
-        </section>
-      ))}
+      <ProductSearch basePath="/guidelines" q={search.q} />
+      <ProductCount {...state} />
+      {result.products.map((product) => {
+        const list = guidelines[product.id] ?? [];
+        return (
+          <section
+            key={product.id}
+            className="mt-8"
+            aria-labelledby={`guidelines-${product.id}`}
+          >
+            <h2
+              id={`guidelines-${product.id}`}
+              className="text-sm font-semibold"
+            >
+              {product.name}
+              <span className="ml-2 font-normal text-zinc-500">
+                {list.length}
+              </span>
+            </h2>
+            {list.length === 0 ? (
+              <p className="mt-2 text-sm text-zinc-500">
+                No guidelines for this product yet.
+              </p>
+            ) : (
+              <ul className="mt-2 divide-y divide-zinc-100 rounded-lg border border-zinc-200 bg-white">
+                {list.map((guideline) => (
+                  <GuidelineItem
+                    key={guideline.id}
+                    guideline={guideline}
+                    canManage={false}
+                  />
+                ))}
+              </ul>
+            )}
+          </section>
+        );
+      })}
+      <ProductPager {...state} />
     </>
   );
 }

@@ -8,17 +8,11 @@ import {
   type FormEvent,
 } from "react";
 import { useRouter } from "next/navigation";
-import type {
-  AiCheckIssue,
-  AiVerdict,
-  Channel,
-  ProductType,
-} from "@/db/schema";
+import type { AiCheckIssue, AiVerdict, Channel } from "@/db/schema";
 import type { Guideline } from "@/lib/guideline-types";
 import { MAX_AFFILIATE_NAME_LENGTH } from "@/lib/affiliate";
-import { CHANNEL_LABELS, PRODUCT_TYPE_LABELS } from "@/lib/labels";
+import { CHANNEL_LABELS } from "@/lib/labels";
 import { todayIn } from "@/lib/needed-by";
-import { findMissingRules, type CopyRule } from "@/lib/rule-matching";
 import {
   ALLOWED_CONTENT_TYPES,
   MAX_FILES_PER_REQUEST,
@@ -39,7 +33,9 @@ export type FormTarget =
 /** Values to start the form with: a rejected version, or a saved draft. */
 export type InitialValues = {
   title: string;
-  productType: ProductType;
+  productId: string;
+  /** Shown when the product can no longer be changed (a later version). */
+  productName: string;
   /** Empty when starting from a template, which has no channel. */
   channel: Channel | "";
   affiliateName: string | null;
@@ -103,16 +99,19 @@ async function uploadFile(file: File) {
  * next version of a rejected one, or an existing draft. Every mode can either
  * send for review or save as a draft only the author can see.
  *
- * The title and product type belong to the asset, so they can be edited only
+ * The title and product belong to the asset, so they can be edited only
  * while its first version has not been sent.
  */
 type ReviewFormProps = {
   target: FormTarget;
   initial?: InitialValues;
-  /** Compliance's required phrases, used to warn before submitting. */
-  rules: Record<ProductType, CopyRule[]>;
+  /**
+   * The products to choose from: those still offered, plus the request's own
+   * product if it has since been archived.
+   */
+  products: { id: string; name: string }[];
   /** Compliance's guidance per product, shown while the marketer writes. */
-  guidelines: Record<ProductType, Guideline[]>;
+  guidelines: Record<string, Guideline[]>;
 };
 
 /**
@@ -151,7 +150,7 @@ export function ReviewForm(props: ReviewFormProps) {
 function ReviewFormFields({
   target,
   initial,
-  rules,
+  products,
   guidelines,
   onSubmitted,
 }: ReviewFormProps & {
@@ -163,12 +162,8 @@ function ReviewFormFields({
   const isResubmit = target.kind === "resubmit";
   const assetIsFixed =
     isResubmit || (target.kind === "draft" && target.version > 1);
-  const [productType, setProductType] = useState<ProductType | "">(
-    initial?.productType ?? "",
-  );
-  const [channel, setChannel] = useState<Channel | "">(
-    initial?.channel ?? "",
-  );
+  const [productId, setProductId] = useState(initial?.productId ?? "");
+  const [channel, setChannel] = useState<Channel | "">(initial?.channel ?? "");
   const [affiliateName, setAffiliateName] = useState(
     initial?.affiliateName ?? "",
   );
@@ -188,11 +183,9 @@ function ReviewFormFields({
     setAiResult(null);
   }
 
-  const applicableRules = productType ? rules[productType] : [];
-  const missingRules = findMissingRules(copy, applicableRules);
   const aiUnlikely = aiResult?.verdict === "unlikely_to_pass";
-  // Either kind of problem holds the first submit back behind a warning.
-  const needsAttention = missingRules.length > 0 || aiUnlikely;
+  // An "unlikely" verdict holds the first submit back behind a warning.
+  const needsAttention = aiUnlikely;
   const fileInput = useRef<HTMLInputElement>(null);
   const [entries, setEntries] = useState<FileEntry[]>(
     () => initial?.files.map((file) => ({ kind: "kept", ...file })) ?? [],
@@ -254,14 +247,14 @@ function ReviewFormFields({
    * check cannot run: it is advisory, so an outage must not block submitting.
    */
   async function runAiCheck(files: SubmittedFile[]): Promise<AiResult | null> {
-    if (!productType || !channel) return null;
+    if (!productId || !channel) return null;
     const data = new FormData(form.current!);
     try {
       const response = await fetch("/api/ai-checks", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          productType,
+          productId,
           channel,
           affiliateName:
             channel === "affiliate" ? affiliateName.trim() : undefined,
@@ -304,7 +297,7 @@ function ReviewFormFields({
       ? {}
       : {
           title: data.get("title"),
-          productType,
+          productId,
           channel,
           affiliateName:
             channel === "affiliate" ? affiliateName.trim() : undefined,
@@ -334,7 +327,9 @@ function ReviewFormFields({
       throw new SubmitError(
         await readError(
           response,
-          asDraft ? "Could not save the draft." : "Could not submit the request.",
+          asDraft
+            ? "Could not save the draft."
+            : "Could not submit the request.",
         ),
       );
     }
@@ -376,7 +371,7 @@ function ReviewFormFields({
         setProgress("Running automated review…");
         check = await runAiCheck(files);
         setAiResult(check);
-        if (missingRules.length > 0 || check?.verdict === "unlikely_to_pass") {
+        if (check?.verdict === "unlikely_to_pass") {
           setWarned(true);
           setAcknowledged(true);
           setProgress(null);
@@ -394,9 +389,9 @@ function ReviewFormFields({
   async function onSaveDraft() {
     if (!assetIsFixed) {
       const title = String(new FormData(form.current!).get("title") ?? "");
-      if (!title.trim() || !productType || !channel) {
+      if (!title.trim() || !productId || !channel) {
         setError(
-          "Add a title and choose a product type and channel to save a draft.",
+          "Add a title and choose a product and channel to save a draft.",
         );
         return;
       }
@@ -424,7 +419,7 @@ function ReviewFormFields({
           <dt className="text-zinc-600">Title</dt>
           <dd className="font-medium wrap-anywhere">{initial.title}</dd>
           <dt className="text-zinc-600">Product type</dt>
-          <dd>{PRODUCT_TYPE_LABELS[initial.productType]}</dd>
+          <dd>{initial.productName}</dd>
           {initial.channel && (
             <>
               <dt className="text-zinc-600">Channel</dt>
@@ -456,16 +451,16 @@ function ReviewFormFields({
           </div>
 
           <div>
-            <label htmlFor="productType" className="text-sm font-medium">
-              Product type
+            <label htmlFor="productId" className="text-sm font-medium">
+              Product
             </label>
             <select
-              id="productType"
-              name="productType"
+              id="productId"
+              name="productId"
               required
-              value={productType}
+              value={productId}
               onChange={(event) => {
-                setProductType(event.target.value as ProductType);
+                setProductId(event.target.value);
                 contentChanged();
                 setWarned(false);
               }}
@@ -474,9 +469,9 @@ function ReviewFormFields({
               <option value="" disabled>
                 Select a product
               </option>
-              {Object.entries(PRODUCT_TYPE_LABELS).map(([type, label]) => (
-                <option key={type} value={type}>
-                  {label}
+              {products.map((product) => (
+                <option key={product.id} value={product.id}>
+                  {product.name}
                 </option>
               ))}
             </select>
@@ -637,20 +632,19 @@ function ReviewFormFields({
           }}
           className={fieldClass}
         />
-        <CopyChecks
-          rules={applicableRules}
-          missing={missingRules}
-          productLabel={productType ? PRODUCT_TYPE_LABELS[productType] : null}
-        />
-        {productType && guidelines[productType].length > 0 && (
+        {productId && (guidelines[productId]?.length ?? 0) > 0 && (
           <div className="mt-2 rounded-lg border border-brand-200 bg-brand-50 p-4 text-sm">
             <p className="font-semibold text-brand-900">
               Compliance guidelines for{" "}
-              {PRODUCT_TYPE_LABELS[productType].toLowerCase()} material
+              {products.find((product) => product.id === productId)?.name ??
+                initial?.productName}
             </p>
             <ul className="mt-2 list-disc space-y-1 pl-5 text-zinc-800">
-              {guidelines[productType].map((guideline) => (
-                <li key={guideline.id} className="whitespace-pre-wrap wrap-anywhere">
+              {guidelines[productId].map((guideline) => (
+                <li
+                  key={guideline.id}
+                  className="whitespace-pre-wrap wrap-anywhere"
+                >
                   {guideline.text}
                 </li>
               ))}
@@ -743,27 +737,10 @@ function ReviewFormFields({
             </div>
           )}
 
-          {missingRules.length > 0 && (
-            <div>
-              <p className="font-medium">
-                {missingRules.length === 1
-                  ? "A required phrase is missing"
-                  : `${missingRules.length} required phrases are missing`}
-              </p>
-              <ul className="mt-1 list-disc pl-5">
-                {missingRules.map((rule) => (
-                  <li key={rule.id} className="wrap-anywhere">
-                    “{rule.phrase}”
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-
           <p>
             Make changes and submit again for a fresh check, or submit anyway
-            and explain why in the notes. A compliance reviewer makes the
-            final decision either way.
+            and explain why in the notes. A compliance reviewer makes the final
+            decision either way.
           </p>
         </div>
       )}
@@ -800,59 +777,6 @@ function ReviewFormFields({
         </p>
       </div>
     </form>
-  );
-}
-
-/** Live list of compliance's required phrases and whether the copy has each. */
-function CopyChecks({
-  rules,
-  missing,
-  productLabel,
-}: {
-  rules: CopyRule[];
-  missing: CopyRule[];
-  productLabel: string | null;
-}) {
-  if (rules.length === 0) return null;
-  const missingIds = new Set(missing.map((rule) => rule.id));
-
-  return (
-    <div className="mt-2 rounded-md border border-zinc-200 bg-white p-3 text-sm">
-      <p className="font-medium">
-        Required for {productLabel ?? "this product"}
-        <span className="ml-2 font-normal text-zinc-500">
-          {rules.length - missing.length} of {rules.length} found
-        </span>
-      </p>
-      <ul className="mt-1 space-y-1">
-        {rules.map((rule) => {
-          const isMissing = missingIds.has(rule.id);
-          return (
-            <li key={rule.id} className="flex gap-2">
-              <span
-                aria-hidden="true"
-                className={isMissing ? "text-amber-700" : "text-emerald-700"}
-              >
-                {isMissing ? "!" : "✓"}
-              </span>
-              <span className="min-w-0 wrap-anywhere">
-                <span className={isMissing ? "font-medium" : "text-zinc-600"}>
-                  “{rule.phrase}”
-                </span>
-                <span className="sr-only">
-                  {isMissing ? " is missing" : " is present"}
-                </span>
-                {isMissing && rule.description && (
-                  <span className="block text-zinc-600">
-                    {rule.description}
-                  </span>
-                )}
-              </span>
-            </li>
-          );
-        })}
-      </ul>
-    </div>
   );
 }
 

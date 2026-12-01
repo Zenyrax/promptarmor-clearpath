@@ -79,7 +79,10 @@ export async function POST(
       return jsonError(503, "File storage is not configured yet.");
     }
     if (err instanceof FileAlreadyAttachedError) {
-      return jsonError(409, "One of these files is already on another request.");
+      return jsonError(
+        409,
+        "One of these files is already on another request.",
+      );
     }
     throw err;
   }

@@ -1,12 +1,13 @@
 import { z } from "zod";
 import { checkNeededBy, neededBySchema } from "@/lib/needed-by-validation";
-import { CHANNELS, PRODUCT_TYPES } from "@/db/schema";
+import { CHANNELS } from "@/db/schema";
 import { MAX_AFFILIATE_NAME_LENGTH } from "@/lib/affiliate";
 import { authenticateRequest } from "@/lib/auth";
 import { jsonError, parseJsonBody } from "@/lib/http";
 import { StorageNotConfiguredError, presignDownload } from "@/lib/r2";
 import {
   FileAlreadyAttachedError,
+  ProductNotAvailableError,
   getReview,
   updateDraft,
 } from "@/lib/reviews";
@@ -56,8 +57,10 @@ const updateDraftSchema = z
       .min(1, "Title is required.")
       .max(200, "Title can be at most 200 characters.")
       .optional(),
-    productType: z.enum(PRODUCT_TYPES, "Choose a product type.").optional(),
-    channel: z.enum(CHANNELS, "Choose where this will be published.").optional(),
+    productId: z.uuid("Choose a product.").optional(),
+    channel: z
+      .enum(CHANNELS, "Choose where this will be published.")
+      .optional(),
     affiliateName: z
       .string()
       .trim()
@@ -109,7 +112,7 @@ export async function PATCH(request: Request, { params }: Context) {
 
     const result = await updateDraft(user, id, {
       title: data.title,
-      productType: data.productType,
+      productId: data.productId,
       channel: data.channel,
       affiliateName: data.affiliateName,
       neededBy: data.neededBy,
@@ -131,8 +134,17 @@ export async function PATCH(request: Request, { params }: Context) {
       console.error(err.message);
       return jsonError(503, "File storage is not configured yet.");
     }
+    if (err instanceof ProductNotAvailableError) {
+      return jsonError(
+        400,
+        "That product is no longer offered. Choose another.",
+      );
+    }
     if (err instanceof FileAlreadyAttachedError) {
-      return jsonError(409, "One of these files is already on another request.");
+      return jsonError(
+        409,
+        "One of these files is already on another request.",
+      );
     }
     throw err;
   }

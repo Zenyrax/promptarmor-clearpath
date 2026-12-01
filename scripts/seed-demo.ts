@@ -17,20 +17,20 @@
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
-import { inArray } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import sharp from "sharp";
 import {
   aiChecks,
   notifications,
+  products,
   reviewAssets,
   reviewFiles,
   reviewRequests,
   users,
   type AiCheckIssue,
   type Channel,
-  type ProductType,
 } from "../src/db/schema";
 
 if (existsSync(".env.local")) {
@@ -53,6 +53,17 @@ type Reviewer = "casey" | "jordan";
 // ---------------------------------------------------------------------------
 // The data, described compactly
 // ---------------------------------------------------------------------------
+
+/**
+ * The products the demo uses, by the names `npm run db:seed` gives them.
+ * They are looked up by name, so seed.ts must run first.
+ */
+const PRODUCT_NAMES = {
+  credit_card: "Credit card",
+  personal_loan: "Personal loan",
+  mortgage: "Mortgage prequalification",
+} as const;
+type ProductKey = keyof typeof PRODUCT_NAMES;
 
 type Banner = {
   /** Shared between versions when a file is carried over. */
@@ -93,7 +104,7 @@ type Version = {
 type Asset = {
   key: string;
   title: string;
-  product: ProductType;
+  product: ProductKey;
   channel: Channel;
   affiliate?: string;
   owner: Marketer;
@@ -134,6 +145,23 @@ const NEEDED_IN: Record<string, number> = {
   "refinance-search": 12,
   "platinum-holiday-email": 14,
   "mortgage-landing-refresh": 21,
+};
+
+/** What an earlier, since-fixed run of the automated review said. */
+const EARLIER_RUN = {
+  summary:
+    "A quoted rate is missing its APR and qualifiers, so a reviewer would likely send it back.",
+  issues: [
+    {
+      severity: "blocking",
+      source: "copy",
+      quote: "",
+      problem:
+        "The copy quotes a rate without stating it as an APR or saying who qualifies for it.",
+      suggestion:
+        "State the rate as an APR and add \"Subject to credit approval. Not all applicants will qualify.\"",
+    },
+  ] as AiCheckIssue[],
 };
 
 const issue = (
@@ -1102,11 +1130,16 @@ function hoursAfter(date: Date, hours: number) {
 }
 
 /** The same fingerprint as contentHash in src/lib/ai-check.ts. */
-function contentHash(asset: Asset, version: Version, keys: string[]) {
+function contentHash(
+  productId: string,
+  asset: Asset,
+  version: Version,
+  keys: string[],
+) {
   return createHash("sha256")
     .update(
       JSON.stringify([
-        asset.product,
+        productId,
         asset.channel,
         asset.channel === "affiliate" ? (asset.affiliate ?? "") : "",
         version.copy.trim(),
@@ -1210,11 +1243,33 @@ async function main() {
       return found;
     };
 
+    const productRows = await db
+      .select({ id: products.id, name: products.name })
+      .from(products);
+    const productId = (key: ProductKey) => {
+      const found = productRows.find(
+        (row) => row.name.toLowerCase() === PRODUCT_NAMES[key].toLowerCase(),
+      );
+      if (!found) {
+        throw new Error(
+          `The product "${PRODUCT_NAMES[key]}" is missing. Run \`npm run db:seed\` first.`,
+        );
+      }
+      return found.id;
+    };
+
     // Replace the previous run's demo data. Deleting an asset cascades to
     // its requests, files, automated review results and notifications.
     await db
       .delete(reviewAssets)
       .where(inArray(reviewAssets.id, ASSETS.map((a) => demoId(a.key))));
+    // Earlier runs on content that was then changed are not attached to a
+    // request, so they are not removed by the cascade above.
+    await db
+      .delete(aiChecks)
+      .where(
+        and(eq(aiChecks.model, "demo-seed"), isNull(aiChecks.reviewRequestId)),
+      );
 
     // Render and upload each banner once, even when versions share it.
     const uploaded = new Map<
@@ -1228,6 +1283,8 @@ async function main() {
     }
 
     let requestCount = 0;
+    // Counts submitted versions, to give every third one an earlier run.
+    let checkedVersions = 0;
     let bannerCount = 0;
     const statusCounts: Record<string, number> = {};
 
@@ -1239,7 +1296,7 @@ async function main() {
         await tx.insert(reviewAssets).values({
           id: assetId,
           title: asset.title,
-          productType: asset.product,
+          productId: productId(asset.product),
           channel: asset.channel,
           affiliateName: asset.affiliate ?? null,
           neededBy:
@@ -1337,10 +1394,33 @@ async function main() {
               summary: ai.summary,
               issues: ai.issues,
               skippedFiles: [],
-              contentHash: contentHash(asset, version, keys),
+              contentHash: contentHash(
+                productId(asset.product),
+                asset,
+                version,
+                keys,
+              ),
               model: "demo-seed",
               createdAt: version.at,
             });
+
+            // Every third submission was checked once before: the marketer
+            // saw a warning, edited, and ran it again. That earlier run was
+            // on different content, so it is not attached to the request.
+            checkedVersions += 1;
+            if (checkedVersions % 3 === 0) {
+              await tx.insert(aiChecks).values({
+                userId: owner.id,
+                reviewRequestId: null,
+                verdict: "unlikely_to_pass",
+                summary: EARLIER_RUN.summary,
+                issues: EARLIER_RUN.issues,
+                skippedFiles: [],
+                contentHash: `demo-earlier-run:${requestId}`,
+                model: "demo-seed",
+                createdAt: new Date(version.at.getTime() - 25 * 60 * 1000),
+              });
+            }
           }
 
           // The marketer is told about the decision. Recent ones are unread.

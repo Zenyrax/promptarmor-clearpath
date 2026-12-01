@@ -6,7 +6,7 @@ import { DateTime } from "@/components/date-time";
 import { NeededBy } from "@/components/needed-by";
 import { StatusBadge } from "@/components/status-badge";
 import { requireUser } from "@/lib/auth";
-import { CHANNEL_LABELS, PRODUCT_TYPE_LABELS } from "@/lib/labels";
+import { CHANNEL_LABELS } from "@/lib/labels";
 import {
   MAX_SEARCH_LENGTH,
   REVIEW_VIEWS,
@@ -34,7 +34,9 @@ export default function ReviewsPage({
   return (
     <>
       <div className="flex min-h-9 items-center justify-between gap-4">
-        <h1 className="text-xl font-semibold tracking-tight">Review requests</h1>
+        <h1 className="text-xl font-semibold tracking-tight">
+          Review requests
+        </h1>
         <Suspense fallback={null}>
           <NewRequestLink />
         </Suspense>
@@ -86,16 +88,19 @@ function isDefaultSort({ view, sort, dir }: ListState) {
  * default order is swapped for the other tab's default.
  */
 function switchTab(state: ListState, view: ReviewView): ListState {
+  // The unclaimed filter only applies to the open tab.
+  const kept = { ...state, unclaimed: view === "open" && state.unclaimed };
   return isDefaultSort(state)
-    ? { ...state, ...defaultListOptions(view), view }
-    : { ...state, view };
+    ? { ...kept, ...defaultListOptions(view), view }
+    : { ...kept, view };
 }
 
-/** The list URL for a given tab, search and sort, leaving out defaults. */
+/** The list URL for a given tab, filter, search and sort, leaving out defaults. */
 function listHref(state: ListState) {
-  const { view, q, sort, dir } = state;
+  const { view, q, sort, dir, unclaimed } = state;
   const params = new URLSearchParams();
   if (view !== "open") params.set("view", view);
+  if (view === "open" && unclaimed) params.set("unclaimed", "1");
   if (q) params.set("q", q);
   if (!isDefaultSort(state)) {
     params.set("sort", sort);
@@ -167,29 +172,35 @@ async function Reviews({ searchParams }: { searchParams: SearchParams }) {
         )}
 
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <nav aria-label="Filter requests" className="flex gap-1">
-            {VIEWS.map((item) => (
-              <Link
-                key={item.view}
-                // Switching tabs keeps the search, and the sort if chosen.
-                href={listHref(switchTab(state, item.view))}
-                aria-current={item.view === view ? "page" : undefined}
-                className={`rounded-md px-3 py-1.5 text-sm font-medium ${
-                  item.view === view
-                    ? "bg-brand-100 text-brand-900"
-                    : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900"
-                }`}
-              >
-                {item.label}
-              </Link>
-            ))}
-          </nav>
-          <SearchForm state={state} ownRequestsOnly={user.role === "marketer"} />
+          <div className="flex flex-wrap items-center gap-3">
+            <nav aria-label="Filter requests" className="flex gap-1">
+              {VIEWS.map((item) => (
+                <Link
+                  key={item.view}
+                  // Switching tabs keeps the search, and the sort if chosen.
+                  href={listHref(switchTab(state, item.view))}
+                  aria-current={item.view === view ? "page" : undefined}
+                  className={`rounded-md px-3 py-1.5 text-sm font-medium ${
+                    item.view === view
+                      ? "bg-brand-100 text-brand-900"
+                      : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900"
+                  }`}
+                >
+                  {item.label}
+                </Link>
+              ))}
+            </nav>
+            {view === "open" && <UnclaimedToggle state={state} />}
+          </div>
+          <SearchForm
+            state={state}
+            ownRequestsOnly={user.role === "marketer"}
+          />
         </div>
 
         {reviews.length > 0 && (
           <p className="mt-3 text-sm text-zinc-600 wrap-anywhere" role="status">
-            {reviews.length} {view}{" "}
+            {reviews.length} {state.unclaimed ? "unclaimed" : view}{" "}
             {reviews.length === 1 ? "request" : "requests"}
             {state.q && <> matching “{state.q}”</>}
           </p>
@@ -200,18 +211,23 @@ async function Reviews({ searchParams }: { searchParams: SearchParams }) {
             {state.q ? (
               <>
                 <p className="text-sm font-medium wrap-anywhere">
-                  No {view} requests match “{state.q}”.
+                  No {state.unclaimed ? "unclaimed" : view} requests match “
+                  {state.q}”.
                 </p>
                 <p className="mt-1 text-sm text-zinc-600">
                   {user.role === "marketer"
-                    ? "Search looks at the titles of your own requests."
-                    : "Search looks at the title and who submitted it."}
+                    ? "Search looks at the title and product of your own requests."
+                    : "Search looks at the title, the product and who submitted it."}
                 </p>
               </>
             ) : (
               <>
-                <p className="text-sm font-medium">{EMPTY_MESSAGES[view]}</p>
-                {view === "open" && (
+                <p className="text-sm font-medium">
+                  {state.unclaimed
+                    ? "Every open request has been claimed."
+                    : EMPTY_MESSAGES[view]}
+                </p>
+                {view === "open" && !state.unclaimed && (
                   <p className="mt-1 text-sm text-zinc-600">
                     {user.role === "marketer"
                       ? "Submit a new request to send material to compliance."
@@ -240,6 +256,37 @@ async function Reviews({ searchParams }: { searchParams: SearchParams }) {
 }
 
 /**
+ * Narrows the open tab to requests nobody has claimed yet, or back to all of
+ * them. A link, like the tabs, so the server does the filtering.
+ */
+function UnclaimedToggle({ state }: { state: ListState }) {
+  const on = Boolean(state.unclaimed);
+  return (
+    <Link
+      href={listHref({ ...state, unclaimed: !on })}
+      aria-label={
+        on ? "Show all open requests" : "Show only unclaimed requests"
+      }
+      className={`flex items-center gap-2 rounded-md border px-3 py-1.5 text-sm font-medium ${
+        on
+          ? "border-brand-600 bg-brand-50 text-brand-900"
+          : "border-zinc-300 bg-white text-zinc-600 hover:bg-zinc-50 hover:text-zinc-900"
+      }`}
+    >
+      <span
+        aria-hidden="true"
+        className={`flex size-4 items-center justify-center rounded border text-[10px] leading-none ${
+          on ? "border-brand-700 bg-brand-700 text-white" : "border-zinc-400"
+        }`}
+      >
+        {on ? "✓" : ""}
+      </span>
+      Unclaimed only
+    </Link>
+  );
+}
+
+/**
  * A plain GET form: submitting puts `q` in the URL and the server filters.
  * The hidden fields carry the current tab and sort along.
  */
@@ -258,6 +305,9 @@ function SearchForm({
       {state.view !== "open" && (
         <input type="hidden" name="view" value={state.view} />
       )}
+      {state.view === "open" && state.unclaimed && (
+        <input type="hidden" name="unclaimed" value="1" />
+      )}
       {sorted && (
         <>
           <input type="hidden" name="sort" value={state.sort} />
@@ -272,12 +322,14 @@ function SearchForm({
         defaultValue={state.q ?? ""}
         maxLength={MAX_SEARCH_LENGTH}
         placeholder={
-          ownRequestsOnly ? "Search by title" : "Search title or submitter"
+          ownRequestsOnly
+            ? "Search title or product"
+            : "Search title, product or submitter"
         }
         aria-label={
           ownRequestsOnly
-            ? "Search your requests by title"
-            : "Search requests by title or submitter"
+            ? "Search your requests by title or product"
+            : "Search requests by title, product or submitter"
         }
         className="w-56 rounded-md border border-zinc-300 bg-white px-3 py-1.5 text-sm shadow-xs outline-none focus:border-brand-600 focus:ring-1 focus:ring-brand-600"
       />
@@ -361,7 +413,7 @@ function ReviewsTable({
                 </span>
               </td>
               <td className="px-4 py-3 whitespace-nowrap text-zinc-600">
-                {PRODUCT_TYPE_LABELS[review.productType]}
+                {review.productName}
                 <span className="mt-0.5 block max-w-48 truncate text-xs text-zinc-500">
                   {review.channel === "affiliate" && review.affiliateName
                     ? `Affiliate: ${review.affiliateName}`
@@ -413,10 +465,7 @@ function Th({
 }) {
   if (!state) {
     return (
-      <th
-        scope="col"
-        className="px-4 py-2.5 font-medium whitespace-nowrap"
-      >
+      <th scope="col" className="px-4 py-2.5 font-medium whitespace-nowrap">
         {children}
       </th>
     );

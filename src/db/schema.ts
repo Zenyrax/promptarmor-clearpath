@@ -41,13 +41,6 @@ export const CHANNELS = [
 ] as const;
 export type Channel = (typeof CHANNELS)[number];
 
-export const PRODUCT_TYPES = [
-  "credit_card",
-  "personal_loan",
-  "mortgage",
-] as const;
-export type ProductType = (typeof PRODUCT_TYPES)[number];
-
 /** Statuses that still need attention and so appear in the shared table. */
 export const OPEN_REVIEW_STATUSES = [
   "pending",
@@ -64,7 +57,6 @@ export type ReviewDecision = (typeof CLOSED_REVIEW_STATUSES)[number];
 
 export const userRole = pgEnum("user_role", USER_ROLES);
 export const reviewStatus = pgEnum("review_status", REVIEW_STATUSES);
-export const productType = pgEnum("product_type", PRODUCT_TYPES);
 export const channel = pgEnum("channel", CHANNELS);
 
 export const users = pgTable("users", {
@@ -80,6 +72,32 @@ export const users = pgTable("users", {
 });
 
 /**
+ * A financial product ClearPath markets, such as a credit card. Compliance
+ * creates them and attaches guidelines and templates; every request is for
+ * one. A product is archived rather than deleted, since requests refer to it:
+ * an archived product can no longer be chosen for new requests.
+ */
+export const products = pgTable(
+  "products",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: text("name").notNull(),
+    // A sentence on what the product is, shown on the products page.
+    description: text("description").notNull().default(""),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+    // Null for the products that existed before products could be created.
+    createdBy: uuid("created_by").references(() => users.id),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    // Two products cannot share a name, whatever its capitalisation.
+    uniqueIndex("products_name_idx").on(sql`lower(${table.name})`),
+  ],
+);
+
+/**
  * A piece of marketing material. It is reviewed through one or more review
  * requests: the first submission, then a new request each time the marketer
  * revises it after a rejection.
@@ -88,7 +106,9 @@ export const reviewAssets = pgTable("review_assets", {
   id: uuid("id").primaryKey().defaultRandom(),
   title: text("title").notNull(),
   // The financial product the material promotes.
-  productType: productType("product_type").notNull(),
+  productId: uuid("product_id")
+    .notNull()
+    .references(() => products.id),
   // Where it will be published. Affiliate material is published by a third
   // party on ClearPath's behalf, which reviewers treat with extra care.
   channel: channel("channel").notNull(),
@@ -182,35 +202,6 @@ export const reviewFiles = pgTable(
     uniqueIndex("review_files_request_key_idx").on(
       table.reviewRequestId,
       table.r2Key,
-    ),
-  ],
-);
-
-/**
- * An automated check set up by compliance: copy for this product type must
- * contain this phrase. Marketers are warned before submitting copy without it.
- */
-export const copyRules = pgTable(
-  "copy_rules",
-  {
-    id: uuid("id").primaryKey().defaultRandom(),
-    productType: productType("product_type").notNull(),
-    phrase: text("phrase").notNull(),
-    // Optional explanation shown to the marketer alongside the warning.
-    description: text("description").notNull().default(""),
-    createdBy: uuid("created_by")
-      .notNull()
-      .references(() => users.id),
-    createdAt: timestamp("created_at", { withTimezone: true })
-      .notNull()
-      .defaultNow(),
-  },
-  (table) => [
-    // The same phrase cannot be required twice for one product, whatever
-    // its capitalisation.
-    uniqueIndex("copy_rules_product_phrase_idx").on(
-      table.productType,
-      sql`lower(${table.phrase})`,
     ),
   ],
 );
@@ -317,7 +308,7 @@ export const aiChecks = pgTable(
 );
 
 /**
- * A piece of guidance compliance has written for one product type, such as
+ * A piece of guidance compliance has written for one product, such as
  * "Any rate must be quoted as an APR". Guidelines are soft: they are shown to
  * marketers while they write, and given to the AI pre-check as the company's
  * own guidance. Nothing is matched word for word.
@@ -326,7 +317,9 @@ export const guidelines = pgTable(
   "guidelines",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    productType: productType("product_type").notNull(),
+    productId: uuid("product_id")
+      .notNull()
+      .references(() => products.id),
     text: text("text").notNull(),
     createdBy: uuid("created_by")
       .notNull()
@@ -340,14 +333,14 @@ export const guidelines = pgTable(
   },
   (table) => [
     index("guidelines_product_created_at_idx").on(
-      table.productType,
+      table.productId,
       table.createdAt,
     ),
   ],
 );
 
 /**
- * Pre-written copy that compliance provides for one product type. A marketer
+ * Pre-written copy that compliance provides for one product. A marketer
  * can start a request from a template instead of a blank page, so the first
  * draft already has the disclosures compliance expects.
  */
@@ -355,7 +348,9 @@ export const templates = pgTable(
   "templates",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    productType: productType("product_type").notNull(),
+    productId: uuid("product_id")
+      .notNull()
+      .references(() => products.id),
     name: text("name").notNull(),
     body: text("body").notNull(),
     createdBy: uuid("created_by")
@@ -370,7 +365,7 @@ export const templates = pgTable(
   },
   (table) => [
     index("templates_product_created_at_idx").on(
-      table.productType,
+      table.productId,
       table.createdAt,
     ),
   ],

@@ -2,11 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import {
-  MAX_GUIDELINE_LENGTH,
-  type Guideline,
-} from "@/lib/guideline-types";
-import { PRODUCT_TYPE_LABELS } from "@/lib/labels";
+import { MAX_GUIDELINE_LENGTH, type Guideline } from "@/lib/guideline-types";
 
 // These forms use onSubmit rather than a form action. React resets a form's
 // fields in the page after an action, which leaves a controlled dropdown
@@ -22,12 +18,11 @@ async function readError(response: Response) {
 const fieldClass =
   "mt-1 block w-full rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm shadow-xs outline-none focus:border-brand-600 focus:ring-1 focus:ring-brand-600";
 
-export function AddGuidelineForm() {
+/** Adds a guideline to the product whose page this is on. */
+export function AddGuidelineForm({ productId }: { productId: string }) {
   const router = useRouter();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // The product stays selected after saving, for adding several in a row.
-  const [productType, setProductType] = useState("");
   const [text, setText] = useState("");
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -38,7 +33,7 @@ export function AddGuidelineForm() {
       const response = await fetch("/api/guidelines", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ productType, text }),
+        body: JSON.stringify({ productId, text }),
       });
       if (!response.ok) {
         setError(await readError(response));
@@ -56,30 +51,9 @@ export function AddGuidelineForm() {
   return (
     <form
       onSubmit={submit}
-      className="mt-6 space-y-4 rounded-lg border border-zinc-200 bg-white p-4"
+      className="space-y-4 rounded-lg border border-zinc-200 bg-white p-4"
     >
       <h2 className="text-sm font-semibold">Add a guideline</h2>
-      <div className="sm:max-w-xs">
-        <label htmlFor="guideline-product" className="text-sm font-medium">
-          Product type
-        </label>
-        <select
-          id="guideline-product"
-          required
-          value={productType}
-          onChange={(event) => setProductType(event.target.value)}
-          className={fieldClass}
-        >
-          <option value="" disabled>
-            Select a product
-          </option>
-          {Object.entries(PRODUCT_TYPE_LABELS).map(([type, label]) => (
-            <option key={type} value={type}>
-              {label}
-            </option>
-          ))}
-        </select>
-      </div>
       <div>
         <label htmlFor="guideline-text" className="text-sm font-medium">
           Guideline

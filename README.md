@@ -62,12 +62,12 @@ opening files.
 | Table | What it holds |
 | --- | --- |
 | `users` | Email, name, password hash, role |
-| `review_assets` | A piece of marketing material: title, product type, channel (and affiliate name), launch date, who created it |
+| `products` | A product compliance offers guidance for: name, description, archived date |
+| `review_assets` | A piece of marketing material: title, product, channel (and affiliate name), launch date, who created it |
 | `review_requests` | One submission of an asset for review: version number, copy, notes, status, reviewer, decision |
 | `review_files` | A file uploaded to R2 and attached to one review request |
-| `copy_rules` | An automated check: a phrase that copy for one product type must contain |
-| `guidelines` | A piece of guidance compliance has written for one product type |
-| `templates` | Pre-written copy compliance provides for one product type |
+| `guidelines` | A piece of guidance compliance has written for one product |
+| `templates` | Pre-written copy compliance provides for one product |
 | `ai_checks` | The result of an AI pre-check: verdict, summary, issues, and the request it was submitted with |
 | `notifications` | A message for one user: heading, text, time, status (`open`, `acknowledged`, `deleted`), and the request it is about |
 
@@ -125,7 +125,7 @@ version. An asset can have only one request awaiting a decision at a time.
   cleared when they decide or release the claim.
 - After a rejection, a marketer can **revise and resubmit**. That creates the
   next version as a new pending request for the same asset. The title and
-  product type stay the same; copy, notes and files can change, and files
+  product stay the same; copy, notes and files can change, and files
   from the rejected version are kept unless removed.
 - Every request page shows the asset's version history, with each earlier
   decision and its notes, to both roles.
@@ -197,7 +197,7 @@ A user can only see and change their own notifications.
 
 Every request records where the material will be published: email, social
 media, display or banner ads, search ads, affiliate partner, website or
-landing page, direct mail, or other. Like the title and product type it
+landing page, direct mail, or other. Like the title and product it
 belongs to the asset, so it is chosen on the first version and kept on
 resubmissions. Reviewers see it in the requests table and on the request
 page. Requests created before channels existed are recorded as "Other".
@@ -220,53 +220,63 @@ and "In review by you" list the soonest date first, so the top of the queue
 is what to review next. Approved and rejected requests show only the date.
 Requests created before this existed show "Not set".
 
-### Guidelines
+### Products, guidelines and templates
 
-Compliance writes guidance per product type on `/guidelines`, in plain
-language ("If the material quotes a rate, state it as an APR…"). Reviewers
-can add, edit and remove guidelines; marketers can read them.
+Products are data, not code. Compliance manages them on `/products`: add a
+product (name and optional description), rename it, and archive or restore
+it. Each product's page (`/products/<id>`) holds its **guidelines** and
+**templates**, which compliance adds, edits and removes there. Launching a new
+product line therefore needs no developer: create it, write its guidance and
+templates, and marketers can submit for it straight away, with the automated
+review following those guidelines.
 
-- The submission form shows the chosen product's guidelines above the
-  fields, so the marketer sees them while writing.
-- The AI pre-check is given the same guidelines as the compliance team's own
-  standards, applies them, and names the guideline when it raises an issue.
+- **Archiving** hides a product from new requests and from the marketers'
+  Guidelines and Templates pages. Existing requests, and drafts already
+  saved for it, keep it. Products are never deleted, since requests refer to
+  them. Names are unique, ignoring case.
+- **Guidelines** are plain-language guidance ("If the material quotes a rate,
+  state it as an APR…"). The submission form shows the chosen product's
+  guidelines under the copy box, and the AI pre-check is given them as the
+  team's own standards, applies them, and names the guideline when it raises
+  an issue. They are soft: nothing is matched word for word. Product-specific
+  requirements (such as the Equal Housing Lender statement for mortgages)
+  live here rather than in the AI prompt.
+- **Templates** are pre-written copy with the parts to fill in shown in
+  [square brackets]. A marketer clicks **Use template** to open a new request
+  with that template's product and wording filled in
+  (`/reviews/new?template=<id>`); from there it is an ordinary request.
 
-Guidelines are soft: nothing is matched word for word. `npm run db:seed`
-adds a starter set of nine, but only when there are none at all.
+Marketers read guidelines and templates on `/guidelines` and `/templates`,
+grouped by product, ten products a page, with a search on product name and
+description (`?q=` and `?page=`; only that page's guidelines or templates are
+loaded). Compliance's navigation shows **Products** instead, and
+those two pages send compliance there.
 
-### Templates
+`npm run db:seed` creates the three starting products (Credit card, Personal
+loan, Mortgage prequalification) if missing, and a starter set of guidelines
+and templates when there are none at all.
 
-Compliance provides pre-written copy per product type on `/templates`, with
-the parts to fill in shown in [square brackets]. Reviewers can add, edit and
-remove templates; marketers can read them.
+### Metrics
 
-A marketer clicks **Use template** to open a new request with that
-template's product type and wording already filled in
-(`/reviews/new?template=<id>`). From there it is an ordinary request: they
-adapt it, and it goes through the AI pre-check and review like any other.
-`npm run db:seed` adds one starter template per product when there are none.
+Compliance has a **Metrics** page (`/metrics`, `src/lib/metrics.ts`):
 
-### Required-phrase rules (switched off)
+- **Waiting now:** open requests, how many are unclaimed (linking to the
+  filtered queue), how many are past their launch date, and when the oldest
+  unclaimed one was submitted.
+- **Decisions** over the last 7, 30 (default) or 90 days, or all time:
+  median turnaround (submission to decision), median wait to be claimed,
+  median review time (claim to decision), decisions approved and rejected,
+  the share of first versions approved, and the average version number at
+  approval (1.0 means everything passed first time).
+- **Automated review:** runs per submitted request (every run in the
+  period, including re-runs after edits, divided by requests sent in the
+  period), and how often its verdict matched the reviewer's decision, split
+  by "likely" and "unlikely to pass". The demo seed adds an earlier, since
+  fixed run to every third submission so this is not always 1.0.
+- **By reviewer** and **by product** tables with the same measures.
 
-> **Currently off.** `COPY_RULES_ENABLED` in `src/lib/features.ts` is
-> `false`: the AI pre-check judges submissions without a fixed phrase list.
-> While it is off the Rules page and API answer "not found", the header link
-> is hidden, and the form and request pages show no phrase checks. Saved
-> rules stay in the database; set the flag to `true` to bring it all back.
-> The rest of this section describes the feature when it is on.
-
-
-Compliance reviewers add, edit and remove required phrases per product type
-on `/rules`.
-
-- In the submission and resubmission forms, the marketer sees each required
-  phrase for the chosen product and whether the copy contains it, updating as
-  they type. Submitting with one missing shows a warning first; they can fix
-  the copy or submit anyway.
-- Each request page lists the checks and which ones its copy passes, using
-  the rules as they are now.
-- Matching ignores capitalisation, line breaks and curly versus straight
-  quotes (`src/lib/rule-matching.ts`). The checks warn; they never block.
+Each version of a request counts once, medians use requests decided in the
+period, and taking over a claim restarts its review time.
 
 ### API
 
@@ -275,7 +285,7 @@ on `/rules`.
 | `POST /api/auth/login` | anyone | Sign in, sets the session cookie |
 | `POST /api/auth/logout` | anyone | Clears the session cookie |
 | `GET /api/reviews?view=open\|approved\|rejected` | signed in | Requests awaiting a decision, or those with that decision |
-| …with `&q=`, `&sort=`, `&dir=asc\|desc` | signed in | Search title and submitter; sort by `title`, `product`, `submittedBy`, `neededBy`, `status`, `reviewer` or `date` (Open defaults to `neededBy` ascending; the others to `date` descending) |
+| …with `&q=`, `&sort=`, `&dir=asc\|desc` | signed in | Search title, product and submitter; sort by `title`, `product`, `submittedBy`, `neededBy`, `status`, `reviewer` or `date` (Open defaults to `neededBy` ascending; the others to `date` descending); `&unclaimed=1` limits Open to requests nobody has claimed |
 | `GET /api/reviews?view=mine` | compliance | Requests the reviewer has claimed and not yet decided |
 | `POST /api/reviews` | marketer | Create an asset and its first request (`draft: true` saves it as a draft) |
 | `PATCH /api/reviews/[id]` | the author | Save changes to a draft (`submit: true` sends it for review) |
@@ -291,18 +301,18 @@ on `/rules`.
 | `POST /api/ai-checks` | marketer | Run the AI pre-check on material about to be submitted |
 | `GET /api/notifications` | signed in | Your own notifications (`?status=open` for unacknowledged only) |
 | `PATCH /api/notifications/[id]` | the recipient | Set `status` to `acknowledged` or `deleted` |
-| `GET /api/guidelines` | signed in | Guidelines, grouped by product (or one product with `?productType=`) |
+| `GET /api/products` | signed in | Every product with its guideline, template and open request counts |
+| `POST /api/products` | compliance | Create a product (`name`, optional `description`) |
+| `GET /api/products/[id]` | signed in | One product with its guidelines and templates |
+| `PATCH /api/products/[id]` | compliance | Change `name` or `description`, or set `archived` |
+| `GET /api/guidelines` | signed in | Guidelines, grouped by product id (or one product with `?productId=`) |
 | `POST /api/guidelines` | compliance | Add a guideline for a product |
 | `PATCH /api/guidelines/[id]` | compliance | Change a guideline's wording |
 | `DELETE /api/guidelines/[id]` | compliance | Remove a guideline |
-| `GET /api/templates` | signed in | Templates, grouped by product (or one product with `?productType=`) |
+| `GET /api/templates` | signed in | Templates, grouped by product id (or one product with `?productId=`) |
 | `POST /api/templates` | compliance | Add a template for a product |
 | `PATCH /api/templates/[id]` | compliance | Change a template's name and wording |
 | `DELETE /api/templates/[id]` | compliance | Remove a template |
-| `GET /api/rules` | signed in | Required phrases, grouped by product (or one product with `?productType=`) |
-| `POST /api/rules` | compliance | Add a required phrase for a product |
-| `PATCH /api/rules/[id]` | compliance | Change a rule's phrase or explanation |
-| `DELETE /api/rules/[id]` | compliance | Remove a rule |
 | `POST /api/uploads/presign` | marketer | Short-lived upload URL for one file |
 
 ### Upload flow

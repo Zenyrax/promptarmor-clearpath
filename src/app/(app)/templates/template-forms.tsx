@@ -3,7 +3,6 @@
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { PRODUCT_TYPE_LABELS } from "@/lib/labels";
 import {
   MAX_TEMPLATE_BODY_LENGTH,
   MAX_TEMPLATE_NAME_LENGTH,
@@ -24,12 +23,11 @@ async function readError(response: Response) {
 const fieldClass =
   "mt-1 block w-full rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm shadow-xs outline-none focus:border-brand-600 focus:ring-1 focus:ring-brand-600";
 
-export function AddTemplateForm() {
+/** Adds a template to the product whose page this is on. */
+export function AddTemplateForm({ productId }: { productId: string }) {
   const router = useRouter();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // The product stays selected after saving, for adding several in a row.
-  const [productType, setProductType] = useState("");
   const [name, setName] = useState("");
   const [body, setBody] = useState("");
 
@@ -41,7 +39,7 @@ export function AddTemplateForm() {
       const response = await fetch("/api/templates", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ productType, name, body }),
+        body: JSON.stringify({ productId, name, body }),
       });
       if (!response.ok) {
         setError(await readError(response));
@@ -60,45 +58,22 @@ export function AddTemplateForm() {
   return (
     <form
       onSubmit={submit}
-      className="mt-6 space-y-4 rounded-lg border border-zinc-200 bg-white p-4"
+      className="space-y-4 rounded-lg border border-zinc-200 bg-white p-4"
     >
       <h2 className="text-sm font-semibold">Add a template</h2>
-      <div className="grid gap-4 sm:grid-cols-[12rem_1fr]">
-        <div>
-          <label htmlFor="template-product" className="text-sm font-medium">
-            Product type
-          </label>
-          <select
-            id="template-product"
-            required
-            value={productType}
-            onChange={(event) => setProductType(event.target.value)}
-            className={fieldClass}
-          >
-            <option value="" disabled>
-              Select a product
-            </option>
-            {Object.entries(PRODUCT_TYPE_LABELS).map(([type, label]) => (
-              <option key={type} value={type}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div>
-          <label htmlFor="template-name" className="text-sm font-medium">
-            Name
-          </label>
-          <input
-            id="template-name"
-            required
-            maxLength={MAX_TEMPLATE_NAME_LENGTH}
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            placeholder="Introductory rate offer"
-            className={fieldClass}
-          />
-        </div>
+      <div>
+        <label htmlFor="template-name" className="text-sm font-medium">
+          Name
+        </label>
+        <input
+          id="template-name"
+          required
+          maxLength={MAX_TEMPLATE_NAME_LENGTH}
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+          placeholder="Introductory rate offer"
+          className={fieldClass}
+        />
       </div>
       <div>
         <label htmlFor="template-body" className="text-sm font-medium">

@@ -6,7 +6,6 @@ import { LogoutButton } from "@/components/logout-button";
 import { NotificationList } from "@/components/notification-list";
 import { OpenNotifications } from "@/components/open-notifications";
 import { requireUser } from "@/lib/auth";
-import { COPY_RULES_ENABLED } from "@/lib/features";
 import { ROLE_LABELS } from "@/lib/labels";
 import { listNotifications } from "@/lib/notifications";
 
@@ -58,16 +57,25 @@ async function MainNav() {
       <Link href="/reviews" className={navLinkClass}>
         Requests
       </Link>
-      <Link href="/guidelines" className={navLinkClass}>
-        Guidelines
-      </Link>
-      <Link href="/templates" className={navLinkClass}>
-        Templates
-      </Link>
-      {COPY_RULES_ENABLED && user.role === "compliance" && (
-        <Link href="/rules" className={navLinkClass}>
-          Rules
-        </Link>
+      {user.role === "compliance" ? (
+        // Compliance manages guidelines and templates on each product.
+        <>
+          <Link href="/products" className={navLinkClass}>
+            Products
+          </Link>
+          <Link href="/metrics" className={navLinkClass}>
+            Metrics
+          </Link>
+        </>
+      ) : (
+        <>
+          <Link href="/guidelines" className={navLinkClass}>
+            Guidelines
+          </Link>
+          <Link href="/templates" className={navLinkClass}>
+            Templates
+          </Link>
+        </>
       )}
     </nav>
   );
