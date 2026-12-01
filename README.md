@@ -1,36 +1,283 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# ClearPath Financial · Marketing Compliance
 
-## Getting Started
+A portal where marketers submit materials (media, copy, notes) and the
+compliance team reviews them. Next.js (App Router) for the UI and API,
+Postgres for data, Cloudflare R2 for uploaded files.
 
-First, run the development server:
+## Setup
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+1. Install dependencies: `npm install`
+2. Create your env file: `cp .env.example .env.local`, then set
+   `SESSION_SECRET` (`openssl rand -base64 32`) and the `R2_*` values.
+3. Start Postgres (Docker, host port 5433): `npm run db:up`
+4. Create the tables: `npm run db:migrate`
+5. Create the two development users: `npm run db:seed`
+6. Run the app: `npm run dev`
+
+The seeded users are `marketer@example.com` (Morgan Lee),
+`compliance@example.com` (Casey Patel) and `compliance2@example.com`
+(Jordan Kim). Their password is `SEED_USER_PASSWORD` from `.env.local`.
+
+### Cloudflare R2
+
+Create a **private** bucket and an API token with Object Read & Write on that
+bucket only. Browsers upload straight to R2, so the bucket also needs a CORS
+policy that allows `PUT` from the app's origin:
+
+```json
+[
+  {
+    "AllowedOrigins": ["http://localhost:3000"],
+    "AllowedMethods": ["PUT"],
+    "AllowedHeaders": ["content-type"],
+    "MaxAgeSeconds": 3600
+  }
+]
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Until the `R2_*` values are set, everything works except attaching and
+opening files.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Data model
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Table | What it holds |
+| --- | --- |
+| `users` | Email, name, password hash, role |
+| `review_assets` | A piece of marketing material: title, product type, who created it |
+| `review_requests` | One submission of an asset for review: version number, copy, notes, status, reviewer, decision |
+| `review_files` | A file uploaded to R2 and attached to one review request |
+| `copy_rules` | An automated check: a phrase that copy for one product type must contain |
+| `guidelines` | A piece of guidance compliance has written for one product type |
+| `templates` | Pre-written copy compliance provides for one product type |
+| `ai_checks` | The result of an AI pre-check: verdict, summary, issues, and the request it was submitted with |
+| `notifications` | A message for one user: heading, text, time, status (`open`, `acknowledged`, `deleted`), and the request it is about |
 
-## Learn More
+An asset belongs to the marketer who created it, and only they can resubmit
+it. An asset has many review requests. The first submission is version 1; each
+time a request is rejected, the marketer can revise it and submit the next
+version. An asset can have only one request awaiting a decision at a time.
 
-To learn more about Next.js, take a look at the following resources:
+## How it fits together
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+| Area | Where |
+| --- | --- |
+| Schema and migrations | `src/db/schema.ts`, `drizzle/` |
+| Session cookie (signed JWT, httpOnly) | `src/lib/session.ts`, `src/lib/session-token.ts` |
+| Who is signed in, role checks | `src/lib/auth.ts` |
+| Redirect for signed-out visitors | `src/proxy.ts` |
+| Review queries | `src/lib/reviews.ts` |
+| R2 presigned URLs | `src/lib/r2.ts` |
+| Upload rules (types, size, count) | `src/lib/uploads.ts` |
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+### Roles
 
-## Deploy on Vercel
+- **marketer**: creates requests and sees only their own, including the
+  decision and notes once compliance has reviewed one. Another marketer's
+  requests do not appear in their lists or search and return "not found".
+- **compliance**: sees every request, can claim, approve, and reject, and
+  writes the guidelines and templates.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+### Review workflow
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+`draft` → `pending` → `in_review` → `approved` or `rejected`
+
+- A marketer can **save a request as a draft** instead of submitting it, from
+  the new request form or when revising a rejected one. A draft is visible
+  only to the marketer who wrote it: it is left out of the shared lists and
+  search, and its page and API return "not found" to everyone else,
+  including reviewers. Drafts can be incomplete.
+- The author can edit a draft as often as they like, then submit it, which
+  makes it `pending`.
+- Until a reviewer claims it, the author can **return a pending request to
+  draft**, which hides it from reviewers again.
+
+- A compliance reviewer **claims** a pending request, which moves it to
+  `in_review` and records them as the reviewer.
+- While it is claimed, everyone can still read it, but only the claimer can
+  approve or reject it. Nobody else can claim it.
+- The claimer can **release** the claim, returning it to `pending`.
+- Rejecting requires notes; approving accepts them optionally.
+- While reviewing, the claimer can **save their notes as a draft** and come
+  back to them. Draft notes are visible only to that reviewer, and are
+  cleared when they decide or release the claim.
+- After a rejection, a marketer can **revise and resubmit**. That creates the
+  next version as a new pending request for the same asset. The title and
+  product type stay the same; copy, notes and files can change, and files
+  from the rejected version are kept unless removed.
+- Every request page shows the asset's version history, with each earlier
+  decision and its notes, to both roles.
+
+Each step is one `UPDATE` guarded by the state it depends on
+(`src/lib/reviews.ts`), so two reviewers clicking at the same moment cannot
+both succeed.
+
+Every API route checks the session and role on the server; the UI only hides
+what a role cannot use.
+
+### AI pre-check
+
+When a marketer submits (a new request, a resubmission, or a draft), Claude
+Haiku 5.5 reads the copy and the uploaded images and PDFs and predicts
+whether a compliance reviewer is likely to pass it. What it looks for comes
+from its prompt plus the product's guidelines.
+
+- **Likely to pass:** the request is submitted straight away.
+- **Unlikely to pass:** the request is held back and the form shows the
+  feedback: a summary, and for each issue the wording at fault, why it is a
+  problem, and a suggested fix. The marketer can edit and submit again, which
+  runs a fresh check, or submit anyway.
+- The result is saved and shown to the reviewer on the request page,
+  including whether the marketer submitted despite an "unlikely" verdict.
+
+It is advisory only: it decides whether the marketer sees a warning, never
+the outcome. If the check cannot run (no key, an outage, a refusal) the
+submission goes ahead and the request simply has no AI result. Video files
+are not checked. A result is attached to a request only if the submitted
+content is exactly what was checked.
+
+The prompt and model call are in `src/lib/ai-check.ts`. It needs
+`ANTHROPIC_PLATFORM_API_KEY` in `.env.local`; copy and attachments are sent
+to Anthropic's API for each check.
+
+### Notifications
+
+When a reviewer approves or rejects a request, the marketer who submitted it
+gets a notification, saved in the same transaction as the decision.
+
+- A **bell** in the header shows a red dot while the user has unread
+  notifications. Clicking it opens a panel listing them, newest first.
+- **Open** (unread) notifications also show at the top of every page the
+  next time that user loads one.
+- **Dismiss** at the top of the page, or **Mark read** in the bell panel,
+  marks one `acknowledged`: it leaves the top of the page and loses its red
+  dot, but stays in the panel.
+- **Delete** in the panel marks it `deleted`: the row is kept but never shown
+  again.
+
+A user can only see and change their own notifications.
+
+### Guidelines
+
+Compliance writes guidance per product type on `/guidelines`, in plain
+language ("If the material quotes a rate, state it as an APR…"). Reviewers
+can add, edit and remove guidelines; marketers can read them.
+
+- The submission form shows the chosen product's guidelines above the
+  fields, so the marketer sees them while writing.
+- The AI pre-check is given the same guidelines as the compliance team's own
+  standards, applies them, and names the guideline when it raises an issue.
+
+Guidelines are soft: nothing is matched word for word. `npm run db:seed`
+adds a starter set of nine, but only when there are none at all.
+
+### Templates
+
+Compliance provides pre-written copy per product type on `/templates`, with
+the parts to fill in shown in [square brackets]. Reviewers can add, edit and
+remove templates; marketers can read them.
+
+A marketer clicks **Use template** to open a new request with that
+template's product type and wording already filled in
+(`/reviews/new?template=<id>`). From there it is an ordinary request: they
+adapt it, and it goes through the AI pre-check and review like any other.
+`npm run db:seed` adds one starter template per product when there are none.
+
+### Required-phrase rules (switched off)
+
+> **Currently off.** `COPY_RULES_ENABLED` in `src/lib/features.ts` is
+> `false`: the AI pre-check judges submissions without a fixed phrase list.
+> While it is off the Rules page and API answer "not found", the header link
+> is hidden, and the form and request pages show no phrase checks. Saved
+> rules stay in the database; set the flag to `true` to bring it all back.
+> The rest of this section describes the feature when it is on.
+
+
+Compliance reviewers add, edit and remove required phrases per product type
+on `/rules`.
+
+- In the submission and resubmission forms, the marketer sees each required
+  phrase for the chosen product and whether the copy contains it, updating as
+  they type. Submitting with one missing shows a warning first; they can fix
+  the copy or submit anyway.
+- Each request page lists the checks and which ones its copy passes, using
+  the rules as they are now.
+- Matching ignores capitalisation, line breaks and curly versus straight
+  quotes (`src/lib/rule-matching.ts`). The checks warn; they never block.
+
+### API
+
+| Route | Who | Purpose |
+| --- | --- | --- |
+| `POST /api/auth/login` | anyone | Sign in, sets the session cookie |
+| `POST /api/auth/logout` | anyone | Clears the session cookie |
+| `GET /api/reviews?view=open\|approved\|rejected` | signed in | Requests awaiting a decision, or those with that decision |
+| …with `&q=`, `&sort=`, `&dir=asc\|desc` | signed in | Search title and submitter; sort by `title`, `product`, `submittedBy`, `status`, `reviewer`, `files` or `date` |
+| `GET /api/reviews?view=mine` | compliance | Requests the reviewer has claimed and not yet decided |
+| `POST /api/reviews` | marketer | Create an asset and its first request (`draft: true` saves it as a draft) |
+| `PATCH /api/reviews/[id]` | the author | Save changes to a draft (`submit: true` sends it for review) |
+| `POST /api/reviews/[id]/return-to-draft` | the author | Take an unclaimed request back to draft |
+| `GET /api/reviews?view=drafts` | marketer | The marketer's own drafts |
+| `POST /api/reviews/[id]/resubmit` | marketer | Submit the next version after a rejection (`draft: true` saves it as a draft) |
+| `GET /api/reviews/[id]` | signed in | One request with short-lived file links and the asset's version history |
+| `POST /api/reviews/[id]/claim` | compliance | Claim a pending request |
+| `DELETE /api/reviews/[id]/claim` | the claimer | Release the claim |
+| `PUT /api/reviews/[id]/draft-notes` | the claimer | Save unfinished notes without deciding |
+| `POST /api/reviews/[id]/decision` | the claimer | Approve or reject, with notes |
+| `POST /api/ai-checks` | marketer | Run the AI pre-check on material about to be submitted |
+| `GET /api/notifications` | signed in | Your own notifications (`?status=open` for unacknowledged only) |
+| `PATCH /api/notifications/[id]` | the recipient | Set `status` to `acknowledged` or `deleted` |
+| `GET /api/guidelines` | signed in | Guidelines, grouped by product (or one product with `?productType=`) |
+| `POST /api/guidelines` | compliance | Add a guideline for a product |
+| `PATCH /api/guidelines/[id]` | compliance | Change a guideline's wording |
+| `DELETE /api/guidelines/[id]` | compliance | Remove a guideline |
+| `GET /api/templates` | signed in | Templates, grouped by product (or one product with `?productType=`) |
+| `POST /api/templates` | compliance | Add a template for a product |
+| `PATCH /api/templates/[id]` | compliance | Change a template's name and wording |
+| `DELETE /api/templates/[id]` | compliance | Remove a template |
+| `GET /api/rules` | signed in | Required phrases, grouped by product (or one product with `?productType=`) |
+| `POST /api/rules` | compliance | Add a required phrase for a product |
+| `PATCH /api/rules/[id]` | compliance | Change a rule's phrase or explanation |
+| `DELETE /api/rules/[id]` | compliance | Remove a rule |
+| `POST /api/uploads/presign` | marketer | Short-lived upload URL for one file |
+
+### Upload flow
+
+1. The form asks `POST /api/uploads/presign` for a URL. The server picks the
+   object key (`uploads/<user id>/<uuid>`) and signs the content type; the URL
+   expires after five minutes.
+2. The browser `PUT`s the file straight to R2.
+3. The form posts the keys to `POST /api/reviews`. The server confirms each
+   object exists, belongs to that user, and is within the size and type
+   rules (read from R2, not from the client) before saving the request.
+
+Files are served only through presigned download links that expire after
+five minutes.
+
+## Branding
+
+ClearPath Financial is a fictional company. Its look is one green on white:
+
+| Token | Hex | Used for |
+| --- | --- | --- |
+| `brand-700` | `#1d5d43` | Primary buttons, links, the logo mark |
+| `brand-800` | `#194a37` | Header bar, primary buttons on hover |
+| `brand-600` | `#267553` | Focus rings |
+| `brand-50`, `brand-100` | `#f1f8f4`, `#dcefe4` | Table headers, row hover, the active tab |
+| `canvas` | `#f7faf8` | Page background |
+
+The full scale is defined in `src/app/globals.css`, the logo in
+`src/components/logo.tsx`, and the browser tab icon in `src/app/icon.svg`.
+Status colours (amber, blue, green, red) are deliberately separate from the
+brand green so a status never reads as decoration.
+
+## Scripts
+
+| Command | Does |
+| --- | --- |
+| `npm run dev` | Development server |
+| `npm run build` / `npm start` | Production build and server |
+| `npm run lint` | ESLint |
+| `npm run db:up` | Start the Postgres container |
+| `npm run db:generate` | Generate a migration after editing the schema |
+| `npm run db:migrate` | Apply migrations |
+| `npm run db:seed` | Create or reset the development users |

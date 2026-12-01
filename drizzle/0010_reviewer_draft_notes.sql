@@ -1,0 +1,1 @@
+ALTER TABLE "review_requests" ADD COLUMN "draft_notes" text DEFAULT '' NOT NULL;

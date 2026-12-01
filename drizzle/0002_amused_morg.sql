@@ -1,0 +1,1 @@
+ALTER TABLE "review_assets" ADD COLUMN "position" integer DEFAULT 0 NOT NULL;

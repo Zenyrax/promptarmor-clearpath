@@ -1,0 +1,423 @@
+import type { Metadata } from "next";
+import { Suspense } from "react";
+import Form from "next/form";
+import Link from "next/link";
+import { DateTime } from "@/components/date-time";
+import { StatusBadge } from "@/components/status-badge";
+import { requireUser } from "@/lib/auth";
+import { PRODUCT_TYPE_LABELS } from "@/lib/labels";
+import {
+  DEFAULT_LIST_OPTIONS,
+  MAX_SEARCH_LENGTH,
+  REVIEW_VIEWS,
+  defaultDirection,
+  listClaimedBy,
+  listDrafts,
+  listReviews,
+  parseListOptions,
+  type ReviewListItem,
+  type ReviewListOptions,
+  type ReviewSort,
+  type ReviewView,
+} from "@/lib/reviews";
+
+export const metadata: Metadata = { title: "Review requests" };
+
+type SearchParams = Promise<Record<string, string | string[] | undefined>>;
+
+export default function ReviewsPage({
+  searchParams,
+}: {
+  searchParams: SearchParams;
+}) {
+  return (
+    <>
+      <div className="flex min-h-9 items-center justify-between gap-4">
+        <h1 className="text-xl font-semibold tracking-tight">Review requests</h1>
+        <Suspense fallback={null}>
+          <NewRequestLink />
+        </Suspense>
+      </div>
+      <Suspense
+        fallback={<p className="mt-6 text-sm text-zinc-500">Loading…</p>}
+      >
+        <Reviews searchParams={searchParams} />
+      </Suspense>
+    </>
+  );
+}
+
+async function NewRequestLink() {
+  const user = await requireUser();
+  if (user.role !== "marketer") return null;
+  return (
+    <Link
+      href="/reviews/new"
+      className="rounded-md bg-brand-700 px-3 py-2 text-sm font-medium text-white hover:bg-brand-800"
+    >
+      New request
+    </Link>
+  );
+}
+
+const VIEWS: { view: ReviewView; label: string }[] = [
+  { view: "open", label: "Open" },
+  { view: "approved", label: "Approved" },
+  { view: "rejected", label: "Rejected" },
+];
+
+const EMPTY_MESSAGES: Record<ReviewView, string> = {
+  open: "Nothing is waiting for review.",
+  approved: "No requests have been approved yet.",
+  rejected: "No requests have been rejected yet.",
+};
+
+type ListState = ReviewListOptions & { view: ReviewView };
+
+/** The list URL for a given tab, search and sort, leaving out defaults. */
+function listHref({ view, q, sort, dir }: ListState) {
+  const params = new URLSearchParams();
+  if (view !== "open") params.set("view", view);
+  if (q) params.set("q", q);
+  if (sort !== DEFAULT_LIST_OPTIONS.sort || dir !== DEFAULT_LIST_OPTIONS.dir) {
+    params.set("sort", sort);
+    params.set("dir", dir);
+  }
+  const query = params.toString();
+  return query ? `/reviews?${query}` : "/reviews";
+}
+
+async function Reviews({ searchParams }: { searchParams: SearchParams }) {
+  const user = await requireUser();
+
+  const params = await searchParams;
+  const param = (name: string) => {
+    const value = params[name];
+    return Array.isArray(value) ? value[0] : value;
+  };
+  const view: ReviewView =
+    REVIEW_VIEWS.find((candidate) => candidate === param("view")) ?? "open";
+  const state: ListState = { view, ...parseListOptions(param) };
+
+  const [reviews, claimed, drafts] = await Promise.all([
+    listReviews(user, view, state),
+    user.role === "compliance" ? listClaimedBy(user) : [],
+    user.role === "marketer" ? listDrafts(user) : [],
+  ]);
+  // Either personal section pushes the shared list down under its own heading.
+  const hasPersonalSection = claimed.length > 0 || drafts.length > 0;
+
+  return (
+    <>
+      {claimed.length > 0 && (
+        <section aria-labelledby="my-reviews-heading" className="mt-6">
+          <h2 id="my-reviews-heading" className="text-sm font-semibold">
+            In review by you
+            <span className="ml-2 font-normal text-zinc-500">
+              {claimed.length}
+            </span>
+          </h2>
+          <ReviewsTable
+            reviews={claimed}
+            dateLabel="Claimed"
+            dateOf={(review) => review.claimedAt ?? review.createdAt}
+          />
+        </section>
+      )}
+
+      {drafts.length > 0 && (
+        <section aria-labelledby="my-drafts-heading" className="mt-6">
+          <h2 id="my-drafts-heading" className="text-sm font-semibold">
+            Your drafts
+            <span className="ml-2 font-normal text-zinc-500">
+              {drafts.length}
+            </span>
+          </h2>
+          <ReviewsTable
+            reviews={drafts}
+            dateLabel="Last saved"
+            dateOf={(review) => review.updatedAt}
+          />
+        </section>
+      )}
+
+      <section aria-labelledby="all-reviews-heading" className="mt-6">
+        {hasPersonalSection && (
+          <h2 id="all-reviews-heading" className="mb-2 text-sm font-semibold">
+            {user.role === "marketer" ? "Your requests" : "All requests"}
+          </h2>
+        )}
+
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <nav aria-label="Filter requests" className="flex gap-1">
+            {VIEWS.map((item) => (
+              <Link
+                key={item.view}
+                // Switching tabs keeps the search and sort.
+                href={listHref({ ...state, view: item.view })}
+                aria-current={item.view === view ? "page" : undefined}
+                className={`rounded-md px-3 py-1.5 text-sm font-medium ${
+                  item.view === view
+                    ? "bg-brand-100 text-brand-900"
+                    : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900"
+                }`}
+              >
+                {item.label}
+              </Link>
+            ))}
+          </nav>
+          <SearchForm state={state} ownRequestsOnly={user.role === "marketer"} />
+        </div>
+
+        {reviews.length === 0 ? (
+          <div className="mt-3 rounded-lg border border-dashed border-zinc-300 bg-white px-6 py-12 text-center">
+            {state.q ? (
+              <>
+                <p className="text-sm font-medium wrap-anywhere">
+                  No {view} requests match “{state.q}”.
+                </p>
+                <p className="mt-1 text-sm text-zinc-600">
+                  {user.role === "marketer"
+                    ? "Search looks at the titles of your own requests."
+                    : "Search looks at the title and who submitted it."}
+                </p>
+              </>
+            ) : (
+              <>
+                <p className="text-sm font-medium">{EMPTY_MESSAGES[view]}</p>
+                {view === "open" && (
+                  <p className="mt-1 text-sm text-zinc-600">
+                    {user.role === "marketer"
+                      ? "Submit a new request to send material to compliance."
+                      : "New submissions from marketing will appear here."}
+                  </p>
+                )}
+              </>
+            )}
+          </div>
+        ) : (
+          <ReviewsTable
+            reviews={reviews}
+            showStatusAndReviewer
+            sortState={state}
+            dateLabel={view === "open" ? "Submitted" : "Decided"}
+            dateOf={(review) =>
+              view !== "open" && review.decidedAt
+                ? review.decidedAt
+                : review.createdAt
+            }
+          />
+        )}
+      </section>
+    </>
+  );
+}
+
+/**
+ * A plain GET form: submitting puts `q` in the URL and the server filters.
+ * The hidden fields carry the current tab and sort along.
+ */
+function SearchForm({
+  state,
+  ownRequestsOnly,
+}: {
+  state: ListState;
+  /** A marketer only ever sees their own, so searching by submitter is moot. */
+  ownRequestsOnly: boolean;
+}) {
+  const sorted =
+    state.sort !== DEFAULT_LIST_OPTIONS.sort ||
+    state.dir !== DEFAULT_LIST_OPTIONS.dir;
+
+  return (
+    <Form action="/reviews" role="search" className="flex items-center gap-2">
+      {state.view !== "open" && (
+        <input type="hidden" name="view" value={state.view} />
+      )}
+      {sorted && (
+        <>
+          <input type="hidden" name="sort" value={state.sort} />
+          <input type="hidden" name="dir" value={state.dir} />
+        </>
+      )}
+      <input
+        // Re-created when the search changes, so Clear empties the box.
+        key={state.q ?? ""}
+        type="search"
+        name="q"
+        defaultValue={state.q ?? ""}
+        maxLength={MAX_SEARCH_LENGTH}
+        placeholder={
+          ownRequestsOnly ? "Search by title" : "Search title or submitter"
+        }
+        aria-label={
+          ownRequestsOnly
+            ? "Search your requests by title"
+            : "Search requests by title or submitter"
+        }
+        className="w-56 rounded-md border border-zinc-300 bg-white px-3 py-1.5 text-sm shadow-xs outline-none focus:border-brand-600 focus:ring-1 focus:ring-brand-600"
+      />
+      <button
+        type="submit"
+        className="rounded-md border border-zinc-300 bg-white px-3 py-1.5 text-sm font-medium hover:bg-brand-50"
+      >
+        Search
+      </button>
+      {state.q && (
+        <Link
+          href={listHref({ ...state, q: undefined })}
+          className="text-sm text-zinc-600 underline-offset-2 hover:underline"
+        >
+          Clear
+        </Link>
+      )}
+    </Form>
+  );
+}
+
+function ReviewsTable({
+  reviews,
+  showStatusAndReviewer = false,
+  sortState,
+  dateLabel,
+  dateOf,
+}: {
+  reviews: ReviewListItem[];
+  /** Left out where every row has the same status and reviewer. */
+  showStatusAndReviewer?: boolean;
+  /** When given, the column headers become links that sort the list. */
+  sortState?: ListState;
+  dateLabel: string;
+  dateOf: (review: ReviewListItem) => Date;
+}) {
+  return (
+    <div className="mt-3 overflow-x-auto rounded-lg border border-zinc-200 bg-white">
+      <table className="w-full text-left text-sm">
+        <thead className="border-b border-zinc-200 bg-brand-50 text-xs text-brand-900">
+          <tr>
+            <Th sort="title" state={sortState}>
+              Title
+            </Th>
+            <Th sort="product" state={sortState}>
+              Product
+            </Th>
+            <Th sort="submittedBy" state={sortState}>
+              Submitted by
+            </Th>
+            {showStatusAndReviewer && (
+              <>
+                <Th sort="status" state={sortState}>
+                  Status
+                </Th>
+                <Th sort="reviewer" state={sortState}>
+                  Reviewer
+                </Th>
+              </>
+            )}
+            <Th sort="files" state={sortState} align="right">
+              Files
+            </Th>
+            <Th sort="date" state={sortState}>
+              {dateLabel}
+            </Th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-zinc-100">
+          {reviews.map((review) => (
+            <tr key={review.id} className="hover:bg-brand-50">
+              <td className="max-w-xs px-4 py-3 font-medium">
+                <Link
+                  href={`/reviews/${review.id}`}
+                  className="line-clamp-2 underline-offset-2 hover:underline"
+                >
+                  {review.title}
+                </Link>
+                <span className="mt-0.5 block text-xs font-normal text-zinc-500">
+                  Version {review.version}
+                </span>
+              </td>
+              <td className="px-4 py-3 whitespace-nowrap text-zinc-600">
+                {PRODUCT_TYPE_LABELS[review.productType]}
+              </td>
+              <td className="px-4 py-3 whitespace-nowrap text-zinc-600">
+                {review.submittedBy}
+              </td>
+              {showStatusAndReviewer && (
+                <>
+                  <td className="px-4 py-3">
+                    <StatusBadge status={review.status} />
+                  </td>
+                  <td className="px-4 py-3 whitespace-nowrap text-zinc-600">
+                    {review.reviewer ?? (
+                      <span className="text-zinc-400">Unclaimed</span>
+                    )}
+                  </td>
+                </>
+              )}
+              <td className="px-4 py-3 text-right text-zinc-600 tabular-nums">
+                {review.fileCount}
+              </td>
+              <td className="px-4 py-3 whitespace-nowrap text-zinc-600">
+                <DateTime date={dateOf(review)} />
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function Th({
+  children,
+  sort,
+  state,
+  align,
+}: {
+  children: React.ReactNode;
+  sort: ReviewSort;
+  state?: ListState;
+  align?: "right";
+}) {
+  const alignClass = align === "right" ? "text-right" : "";
+
+  if (!state) {
+    return (
+      <th
+        scope="col"
+        className={`px-4 py-2.5 font-medium whitespace-nowrap ${alignClass}`}
+      >
+        {children}
+      </th>
+    );
+  }
+
+  const active = state.sort === sort;
+  // Clicking the active column flips it; a new column starts in its natural
+  // direction (A to Z for text, newest or most first for dates and counts).
+  const nextDir = active
+    ? state.dir === "asc"
+      ? "desc"
+      : "asc"
+    : defaultDirection(sort);
+
+  return (
+    <th
+      scope="col"
+      aria-sort={
+        active ? (state.dir === "asc" ? "ascending" : "descending") : undefined
+      }
+      className={`px-4 py-2.5 font-medium whitespace-nowrap ${alignClass}`}
+    >
+      <Link
+        href={listHref({ ...state, sort, dir: nextDir })}
+        className={`inline-flex items-center gap-1 hover:text-zinc-900 ${active ? "text-zinc-900" : ""}`}
+      >
+        {children}
+        <span aria-hidden="true" className={active ? "" : "invisible"}>
+          {active && state.dir === "asc" ? "▲" : "▼"}
+        </span>
+      </Link>
+    </th>
+  );
+}
