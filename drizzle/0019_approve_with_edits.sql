@@ -1,0 +1,1 @@
+ALTER TABLE "review_requests" ADD COLUMN "with_required_edits" boolean DEFAULT false NOT NULL;

@@ -56,6 +56,7 @@ export async function getMetrics(user: CurrentUser, period: MetricPeriod) {
       db.execute(sql`
         select
           count(*) filter (where r.status = 'approved') as approved,
+          count(*) filter (where r.status = 'approved' and r.with_required_edits) as approved_with_edits,
           count(*) filter (where r.status = 'rejected') as rejected,
           ${medianSeconds("created_at", "decided_at")} as turnaround,
           ${medianSeconds("created_at", "claimed_at")} as wait,
@@ -158,6 +159,8 @@ export async function getMetrics(user: CurrentUser, period: MetricPeriod) {
   return {
     decisions: approved + rejected,
     approved,
+    /** Approvals that came with edits to make instead of another round. */
+    approvedWithEdits: Number(overall.approved_with_edits),
     rejected,
     medianTurnaroundSeconds: num(overall.turnaround),
     medianWaitSeconds: num(overall.wait),

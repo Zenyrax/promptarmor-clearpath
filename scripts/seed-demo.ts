@@ -147,6 +147,19 @@ const NEEDED_IN: Record<string, number> = {
   "mortgage-landing-refresh": 21,
 };
 
+/**
+ * Approved versions that came with required edits instead of another round:
+ * the asset's key, and the edits (which become the decision notes).
+ */
+const REQUIRED_EDITS: Record<string, string> = {
+  "cashback-search":
+    'Approved with one edit: change "Earn on every purchase" to "Earn 1.5% on eligible purchases", since some transactions (balance transfers, cash advances) don\'t earn rewards.',
+  "home-improvement-facebook":
+    'Approved with edits:\n1. Add "Not all applicants will qualify for the lowest rate" after the APR.\n2. Change "as soon as next business day" to "as soon as the next business day after approval".',
+  "prequal-postcard":
+    'Approved with one edit: on the front, change "See how much you could borrow" to "See how much you may be able to borrow", so it doesn\'t read as a promise.',
+};
+
 /** What an earlier, since-fixed run of the automated review said. */
 const EARLIER_RUN = {
   summary:
@@ -159,7 +172,7 @@ const EARLIER_RUN = {
       problem:
         "The copy quotes a rate without stating it as an APR or saying who qualifies for it.",
       suggestion:
-        "State the rate as an APR and add \"Subject to credit approval. Not all applicants will qualify.\"",
+        'State the rate as an APR and add "Subject to credit approval. Not all applicants will qualify."',
     },
   ] as AiCheckIssue[],
 };
@@ -187,10 +200,10 @@ const ASSETS: Asset[] = [
         reviewer: "casey",
         claimAfter: 26,
         decideAfter: 3,
-        decisionNotes: "Clear APR disclosure and qualifiers. Approved as written.",
+        decisionNotes:
+          "Clear APR disclosure and qualifiers. Approved as written.",
         ai: "likely",
-        copy:
-          "Subject: Meet the ClearPath Platinum card\n\nEnjoy a 0% intro APR on purchases for 15 months. After that, a variable APR of 19.99% to 27.99% applies, based on your creditworthiness.\n\nSubject to credit approval. Not all applicants will qualify for the lowest rate. Terms and conditions apply; see clearpath.example/platinum-terms.",
+        copy: "Subject: Meet the ClearPath Platinum card\n\nEnjoy a 0% intro APR on purchases for 15 months. After that, a variable APR of 19.99% to 27.99% applies, based on your creditworthiness.\n\nSubject to credit approval. Not all applicants will qualify for the lowest rate. Terms and conditions apply; see clearpath.example/platinum-terms.",
         notes: "Launch email to existing deposit customers, sends 3 March.",
       },
     ],
@@ -209,7 +222,7 @@ const ASSETS: Asset[] = [
         claimAfter: 20,
         decideAfter: 2,
         decisionNotes:
-          "The first card says \"0% APR\" with no period or go-to rate. On a carousel each card can be seen alone, so the intro period and the rate afterwards need to be on the same card as the offer.",
+          'The first card says "0% APR" with no period or go-to rate. On a carousel each card can be seen alone, so the intro period and the rate afterwards need to be on the same card as the offer.',
         ai: {
           verdict: "unlikely_to_pass",
           summary:
@@ -219,14 +232,14 @@ const ASSETS: Asset[] = [
               "blocking",
               "0% APR",
               "The rate is shown without its duration or the variable APR that follows, so it reads as a permanent rate.",
-              "Change the headline to \"0% intro APR for 15 months\" and add the go-to APR range on the same card.",
+              'Change the headline to "0% intro APR for 15 months" and add the go-to APR range on the same card.',
               "platinum-carousel-1.png",
             ),
           ],
         },
-        copy:
-          "Card 1: 0% APR on the ClearPath Platinum card.\nCard 2: No annual fee.\nCard 3: Apply in minutes.\n\nCaption: Your new favourite card is here. Subject to credit approval. Terms apply.",
-        notes: "Organic + paid Instagram, 25–40 audience. Swipe-through carousel, 3 cards.",
+        copy: "Card 1: 0% APR on the ClearPath Platinum card.\nCard 2: No annual fee.\nCard 3: Apply in minutes.\n\nCaption: Your new favourite card is here. Subject to credit approval. Terms apply.",
+        notes:
+          "Organic + paid Instagram, 25–40 audience. Swipe-through carousel, 3 cards.",
         banners: [
           {
             key: "platinum-carousel-1",
@@ -244,11 +257,12 @@ const ASSETS: Asset[] = [
         reviewer: "jordan",
         claimAfter: 4,
         decideAfter: 1,
-        decisionNotes: "Intro period and go-to APR are now on the first card. Good to go.",
+        decisionNotes:
+          "Intro period and go-to APR are now on the first card. Good to go.",
         ai: "likely",
-        copy:
-          "Card 1: 0% intro APR on purchases for 15 months, then 19.99%–27.99% variable APR.\nCard 2: No annual fee.\nCard 3: Apply in minutes.\n\nCaption: Your new favourite card is here. Subject to credit approval. Terms apply: clearpath.example/platinum-terms",
-        notes: "Revised per Jordan's feedback: intro period and go-to APR moved onto card 1.",
+        copy: "Card 1: 0% intro APR on purchases for 15 months, then 19.99%–27.99% variable APR.\nCard 2: No annual fee.\nCard 3: Apply in minutes.\n\nCaption: Your new favourite card is here. Subject to credit approval. Terms apply: clearpath.example/platinum-terms",
+        notes:
+          "Revised per Jordan's feedback: intro period and go-to APR moved onto card 1.",
         banners: [
           {
             key: "platinum-carousel-1-v2",
@@ -287,19 +301,19 @@ const ASSETS: Asset[] = [
               "blocking",
               "the best card on the market",
               "An absolute superlative that cannot be substantiated, made by a paid partner.",
-              "Replace with a specific, true benefit, e.g. \"our pick for a long intro APR\".",
+              'Replace with a specific, true benefit, e.g. "our pick for a long intro APR".',
             ),
             issue(
               "blocking",
               "",
               "The affiliate is paid per approved application but the copy does not disclose it.",
-              "Add \"CardCompare may be compensated when you apply through our links.\" near the top.",
+              'Add "CardCompare may be compensated when you apply through our links." near the top.',
             ),
           ],
         },
-        copy:
-          "The ClearPath Platinum card is simply the best card on the market. 0% intro APR on purchases for 15 months, then 19.99%–27.99% variable APR. Apply now!",
-        notes: "CardCompare's \"Best balance cards\" roundup page. They pay on approved accounts.",
+        copy: "The ClearPath Platinum card is simply the best card on the market. 0% intro APR on purchases for 15 months, then 19.99%–27.99% variable APR. Apply now!",
+        notes:
+          'CardCompare\'s "Best balance cards" roundup page. They pay on approved accounts.',
       },
       {
         at: ago(20, 1),
@@ -318,13 +332,12 @@ const ASSETS: Asset[] = [
               "blocking",
               "",
               "Affiliate material must make clear who the lender is; as written a reader could assume CardCompare issues the card.",
-              "Add \"The Platinum card is issued by ClearPath Financial.\"",
+              'Add "The Platinum card is issued by ClearPath Financial."',
             ),
           ],
         },
-        copy:
-          "CardCompare may be compensated when you apply through our links.\n\nOur pick for a long intro APR: the Platinum card. 0% intro APR on purchases for 15 months, then 19.99%–27.99% variable APR. Subject to credit approval.",
-        notes: "Added the compensation disclosure and removed \"best\".",
+        copy: "CardCompare may be compensated when you apply through our links.\n\nOur pick for a long intro APR: the Platinum card. 0% intro APR on purchases for 15 months, then 19.99%–27.99% variable APR. Subject to credit approval.",
+        notes: 'Added the compensation disclosure and removed "best".',
       },
       {
         at: ago(19, 2),
@@ -334,8 +347,7 @@ const ASSETS: Asset[] = [
         decideAfter: 0.5,
         decisionNotes: "Approved.",
         ai: "likely",
-        copy:
-          "CardCompare may be compensated when you apply through our links.\n\nOur pick for a long intro APR: the ClearPath Platinum card, issued by ClearPath Financial. 0% intro APR on purchases for 15 months, then 19.99%–27.99% variable APR based on creditworthiness. Subject to credit approval. Terms apply.",
+        copy: "CardCompare may be compensated when you apply through our links.\n\nOur pick for a long intro APR: the ClearPath Platinum card, issued by ClearPath Financial. 0% intro APR on purchases for 15 months, then 19.99%–27.99% variable APR based on creditworthiness. Subject to credit approval. Terms apply.",
         notes: "Issuer now named.",
       },
     ],
@@ -362,13 +374,12 @@ const ASSETS: Asset[] = [
             issue(
               "minor",
               "Unlimited 1.5% cash back",
-              "\"Unlimited\" is accurate only if there is no cap; worth confirming against the card terms.",
+              '"Unlimited" is accurate only if there is no cap; worth confirming against the card terms.',
               "Keep it if there is no cap, otherwise state the cap.",
             ),
           ],
         },
-        copy:
-          "Headline 1: ClearPath Cash-Back Card\nHeadline 2: Unlimited 1.5% cash back\nDescription: Earn on every purchase. Subject to credit approval. See rates, fees and terms.\nSitelink: Rates & terms → clearpath.example/cashback-terms",
+        copy: "Headline 1: ClearPath Cash-Back Card\nHeadline 2: Unlimited 1.5% cash back\nDescription: Earn on every purchase. Subject to credit approval. See rates, fees and terms.\nSitelink: Rates & terms → clearpath.example/cashback-terms",
       },
     ],
   },
@@ -383,8 +394,7 @@ const ASSETS: Asset[] = [
         at: ago(1, 5),
         state: "pending",
         ai: "likely",
-        copy:
-          "Front: Move your balance. Keep your savings.\n\nBack: Transfer a balance to the ClearPath Platinum card and pay 0% intro APR on balance transfers for 18 months. A balance transfer fee of 3% (minimum $5) applies. After the intro period, a variable APR of 19.99%–27.99% applies based on creditworthiness. Subject to credit approval. Full terms enclosed.",
+        copy: "Front: Move your balance. Keep your savings.\n\nBack: Transfer a balance to the ClearPath Platinum card and pay 0% intro APR on balance transfers for 18 months. A balance transfer fee of 3% (minimum $5) applies. After the intro period, a variable APR of 19.99%–27.99% applies based on creditworthiness. Subject to credit approval. Full terms enclosed.",
         notes: "Postcard to 40k pre-screened prospects. Drop date 20 Jan.",
       },
     ],
@@ -404,26 +414,25 @@ const ASSETS: Asset[] = [
         ai: {
           verdict: "unlikely_to_pass",
           summary:
-            "\"No credit history needed\" and \"everyone's approved\" are absolute eligibility claims a reviewer is very likely to reject.",
+            '"No credit history needed" and "everyone\'s approved" are absolute eligibility claims a reviewer is very likely to reject.',
           issues: [
             issue(
               "blocking",
               "everyone's approved",
               "Implies guaranteed approval, which is not true for a credit card.",
-              "Remove it, and add \"Subject to credit approval.\"",
+              'Remove it, and add "Subject to credit approval."',
             ),
             issue(
               "blocking",
               "No credit history needed",
               "Overstates eligibility; a credit review still applies.",
-              "Say \"Designed for people building credit\" instead.",
+              'Say "Designed for people building credit" instead.',
             ),
           ],
         },
-        copy:
-          "VO: First card? No credit history needed. Literally everyone's approved. Tap the link and get your ClearPath Student card today.",
+        copy: "VO: First card? No credit history needed. Literally everyone's approved. Tap the link and get your ClearPath Student card today.",
         notes:
-          "Creator-style 15s video. I know \"everyone's approved\" will get flagged but the creator insists on the hook; happy to discuss alternatives.",
+          'Creator-style 15s video. I know "everyone\'s approved" will get flagged but the creator insists on the hook; happy to discuss alternatives.',
       },
     ],
   },
@@ -440,7 +449,7 @@ const ASSETS: Asset[] = [
         reviewer: "casey",
         claimAfter: 3,
         draftNotes:
-          "Bonus conditions are only in the footer. Need the $3,000 / 3 months spend requirement next to the 60,000 points headline. Check whether \"no annual fee\" is first-year only.",
+          'Bonus conditions are only in the footer. Need the $3,000 / 3 months spend requirement next to the 60,000 points headline. Check whether "no annual fee" is first-year only.',
         ai: {
           verdict: "likely_to_pass",
           summary:
@@ -450,12 +459,11 @@ const ASSETS: Asset[] = [
               "minor",
               "Earn 60,000 bonus points",
               "The spend requirement is disclosed only in the footer, away from the claim it qualifies.",
-              "Put \"after you spend $3,000 in the first 3 months\" directly under the headline.",
+              'Put "after you spend $3,000 in the first 3 months" directly under the headline.',
             ),
           ],
         },
-        copy:
-          "Hero: Earn 60,000 bonus points.\nSub: The ClearPath Rewards card. No annual fee.\nCTA: Apply now\n\nFooter: Bonus awarded after you spend $3,000 on purchases in the first 3 months. Variable APR 21.24%–28.99% based on creditworthiness. $0 annual fee for the first year, $95 thereafter. Subject to credit approval.",
+        copy: "Hero: Earn 60,000 bonus points.\nSub: The ClearPath Rewards card. No annual fee.\nCTA: Apply now\n\nFooter: Bonus awarded after you spend $3,000 on purchases in the first 3 months. Variable APR 21.24%–28.99% based on creditworthiness. $0 annual fee for the first year, $95 thereafter. Subject to credit approval.",
         notes: "Replaces the current /rewards page. Target go-live 1 Feb.",
       },
     ],
@@ -471,8 +479,7 @@ const ASSETS: Asset[] = [
         at: ago(0, 4),
         state: "pending",
         ai: "likely",
-        copy:
-          "Banner: Build credit with every purchase. The ClearPath Secured card reports to all three credit bureaus. Subject to approval. Terms apply.",
+        copy: "Banner: Build credit with every purchase. The ClearPath Secured card reports to all three credit bureaus. Subject to approval. Terms apply.",
         notes: "300x250 and 728x90 programmatic display.",
         banners: [
           {
@@ -497,8 +504,7 @@ const ASSETS: Asset[] = [
       {
         at: ago(0, 2),
         state: "draft",
-        copy:
-          "Subject: Give yourself a [benefit] this season\n\n0% intro APR on purchases for [number] months with the ClearPath Platinum card. [Need final go-to APR from product]",
+        copy: "Subject: Give yourself a [benefit] this season\n\n0% intro APR on purchases for [number] months with the ClearPath Platinum card. [Need final go-to APR from product]",
         notes: "Still waiting on final rates from the product team.",
       },
     ],
@@ -515,9 +521,8 @@ const ASSETS: Asset[] = [
         at: ago(0, 1),
         state: "pending",
         ai: "likely",
-        copy:
-          "Advertiser disclosure: RateHub Partners receives compensation from ClearPath Financial for applications made through this page.\n\nThe ClearPath Platinum card, issued by ClearPath Financial, offers 0% intro APR on purchases for 15 months, then a variable 19.99%–27.99% APR based on your credit. Subject to credit approval. See the full terms on ClearPath's site.",
-        notes: "Sponsored post on RateHub's \"Cards for big purchases\" guide.",
+        copy: "Advertiser disclosure: RateHub Partners receives compensation from ClearPath Financial for applications made through this page.\n\nThe ClearPath Platinum card, issued by ClearPath Financial, offers 0% intro APR on purchases for 15 months, then a variable 19.99%–27.99% APR based on your credit. Subject to credit approval. See the full terms on ClearPath's site.",
+        notes: 'Sponsored post on RateHub\'s "Cards for big purchases" guide.',
       },
     ],
   },
@@ -536,8 +541,7 @@ const ASSETS: Asset[] = [
         decideAfter: 5,
         decisionNotes: "Approved.",
         ai: "likely",
-        copy:
-          "Subject: Your Cash-Back card is on its way\n\nWelcome to ClearPath. Earn 1.5% cash back on every purchase, with no cap. Your card's APR and fees are in your cardmember agreement.",
+        copy: "Subject: Your Cash-Back card is on its way\n\nWelcome to ClearPath. Earn 1.5% cash back on every purchase, with no cap. Your card's APR and fees are in your cardmember agreement.",
         notes: "Transactional welcome email for new cardholders.",
       },
     ],
@@ -559,8 +563,7 @@ const ASSETS: Asset[] = [
         decideAfter: 2,
         decisionNotes: "Representative example is clear. Approved.",
         ai: "likely",
-        copy:
-          "Subject: One payment instead of five\n\nConsolidate high-interest debt with a ClearPath personal loan. Fixed rates from 7.49% to 35.99% APR. Example: a $10,000 loan over 36 months at 12.99% APR has 36 monthly payments of $336.89.\n\nSubject to credit approval. Not all applicants will qualify; the lowest rates are for the most creditworthy applicants.",
+        copy: "Subject: One payment instead of five\n\nConsolidate high-interest debt with a ClearPath personal loan. Fixed rates from 7.49% to 35.99% APR. Example: a $10,000 loan over 36 months at 12.99% APR has 36 monthly payments of $336.89.\n\nSubject to credit approval. Not all applicants will qualify; the lowest rates are for the most creditworthy applicants.",
       },
     ],
   },
@@ -579,7 +582,7 @@ const ASSETS: Asset[] = [
         claimAfter: 7,
         decideAfter: 1,
         decisionNotes:
-          "\"Rates from 5.99%\" needs to say it's an APR and that the lowest rate is for the most creditworthy applicants. Also, our current floor is 7.49%, not 5.99%.",
+          '"Rates from 5.99%" needs to say it\'s an APR and that the lowest rate is for the most creditworthy applicants. Also, our current floor is 7.49%, not 5.99%.',
         ai: {
           verdict: "unlikely_to_pass",
           summary:
@@ -589,27 +592,27 @@ const ASSETS: Asset[] = [
               "blocking",
               "Rates from 5.99%",
               "A rate is quoted without saying it is an APR.",
-              "Write \"Fixed rates from 5.99% APR\".",
+              'Write "Fixed rates from 5.99% APR".',
             ),
             issue(
               "blocking",
               "",
               "No statement that the lowest rate is only for the most creditworthy applicants.",
-              "Add \"Not all applicants will qualify for the lowest rate.\"",
+              'Add "Not all applicants will qualify for the lowest rate."',
             ),
           ],
         },
-        copy:
-          "ClearPath Personal Loans — Rates from 5.99%. Borrow $2,000–$40,000. Check your rate on LoanLadder.",
-        notes: "LoanLadder comparison table row + detail card. They're paid per funded loan.",
+        copy: "ClearPath Personal Loans — Rates from 5.99%. Borrow $2,000–$40,000. Check your rate on LoanLadder.",
+        notes:
+          "LoanLadder comparison table row + detail card. They're paid per funded loan.",
       },
       {
         at: ago(0, 6),
         state: "pending",
         ai: "likely",
-        copy:
-          "ClearPath Personal Loans (lender: ClearPath Financial) — Fixed rates from 7.49% to 35.99% APR. Borrow $2,000–$40,000. Not all applicants will qualify for the lowest rate. Subject to credit approval.\n\nLoanLadder is compensated by the lenders it lists.",
-        notes: "Updated to the current APR floor and added the qualifiers and LoanLadder's disclosure.",
+        copy: "ClearPath Personal Loans (lender: ClearPath Financial) — Fixed rates from 7.49% to 35.99% APR. Borrow $2,000–$40,000. Not all applicants will qualify for the lowest rate. Subject to credit approval.\n\nLoanLadder is compensated by the lenders it lists.",
+        notes:
+          "Updated to the current APR floor and added the qualifiers and LoanLadder's disclosure.",
       },
     ],
   },
@@ -627,7 +630,7 @@ const ASSETS: Asset[] = [
         claimAfter: 5,
         decideAfter: 1,
         decisionNotes:
-          "The automated review flagged \"funds as soon as next business day\", but that's our standard funding time and it's qualified with \"if approved\". Fine as written.",
+          'The automated review flagged "funds as soon as next business day", but that\'s our standard funding time and it\'s qualified with "if approved". Fine as written.',
         ai: {
           verdict: "unlikely_to_pass",
           summary:
@@ -637,12 +640,11 @@ const ASSETS: Asset[] = [
               "blocking",
               "funds as soon as next business day",
               "A speed-of-funding claim that may not hold for every applicant.",
-              "Add \"if approved\" and \"timing may vary\".",
+              'Add "if approved" and "timing may vary".',
             ),
           ],
         },
-        copy:
-          "New kitchen? New deck? A ClearPath home improvement loan can help. If approved, get funds as soon as next business day. Fixed rates from 7.49% APR. Subject to credit approval.",
+        copy: "New kitchen? New deck? A ClearPath home improvement loan can help. If approved, get funds as soon as next business day. Fixed rates from 7.49% APR. Subject to credit approval.",
         notes: "Paid Facebook campaign, homeowners 30–60.",
       },
     ],
@@ -663,8 +665,7 @@ const ASSETS: Asset[] = [
         decisionNotes:
           "Copy is fine in principle, but 6.49% APR is out of date. The current lowest APR is 7.49%. Please update and resubmit.",
         ai: "likely",
-        copy:
-          "Banner: Personal loan rates just dropped. Fixed rates from 6.49% APR. Not all applicants will qualify for the lowest rate. Subject to credit approval.",
+        copy: "Banner: Personal loan rates just dropped. Fixed rates from 6.49% APR. Not all applicants will qualify for the lowest rate. Subject to credit approval.",
         notes: "Retargeting display, 300x250.",
         banners: [
           {
@@ -673,7 +674,8 @@ const ASSETS: Asset[] = [
             background: "#7c2d12",
             headline: "Rates just dropped",
             subhead: "Fixed rates from 6.49% APR",
-            fineprint: "Not all applicants qualify. Subject to credit approval.",
+            fineprint:
+              "Not all applicants qualify. Subject to credit approval.",
           },
         ],
       },
@@ -690,8 +692,7 @@ const ASSETS: Asset[] = [
         at: ago(2, 3),
         state: "pending",
         ai: "likely",
-        copy:
-          "Headline 1: Wedding Loans from ClearPath\nHeadline 2: Fixed rates from 7.49% APR\nDescription: Borrow $2,000–$40,000. Not all applicants qualify for the lowest rate. Subject to credit approval.",
+        copy: "Headline 1: Wedding Loans from ClearPath\nHeadline 2: Fixed rates from 7.49% APR\nDescription: Borrow $2,000–$40,000. Not all applicants qualify for the lowest rate. Subject to credit approval.",
       },
     ],
   },
@@ -711,24 +712,23 @@ const ASSETS: Asset[] = [
         ai: {
           verdict: "unlikely_to_pass",
           summary:
-            "\"Guaranteed lowest payment\" is an absolute claim, and the paid relationship is not disclosed.",
+            '"Guaranteed lowest payment" is an absolute claim, and the paid relationship is not disclosed.',
           issues: [
             issue(
               "blocking",
               "Guaranteed lowest payment",
               "An absolute claim that cannot be substantiated.",
-              "Remove it, or say \"Fixed monthly payments you can plan around\".",
+              'Remove it, or say "Fixed monthly payments you can plan around".',
             ),
             issue(
               "blocking",
               "",
               "No disclosure that CreditCraft is paid for referrals.",
-              "Add \"Sponsored: CreditCraft is compensated by ClearPath Financial.\"",
+              'Add "Sponsored: CreditCraft is compensated by ClearPath Financial."',
             ),
           ],
         },
-        copy:
-          "This week's pick: ClearPath personal loans. Guaranteed lowest payment for debt consolidation, with fixed rates from 7.49% APR. Subject to credit approval.",
+        copy: "This week's pick: ClearPath personal loans. Guaranteed lowest payment for debt consolidation, with fixed rates from 7.49% APR. Subject to credit approval.",
         notes:
           "CreditCraft send this Thursday. They wrote it; submitting so we have a record. Expect changes.",
       },
@@ -749,8 +749,7 @@ const ASSETS: Asset[] = [
         decideAfter: 2,
         decisionNotes: "Approved.",
         ai: "likely",
-        copy:
-          "Hero: Cover medical bills with one fixed payment.\nBody: ClearPath personal loans from $2,000 to $40,000, with fixed rates from 7.49% to 35.99% APR. Example: $5,000 over 24 months at 14.99% APR is 24 payments of $242.43. Checking your rate uses a soft credit inquiry and will not affect your credit score.\nFooter: Subject to credit approval. Not all applicants will qualify for the lowest rate.",
+        copy: "Hero: Cover medical bills with one fixed payment.\nBody: ClearPath personal loans from $2,000 to $40,000, with fixed rates from 7.49% to 35.99% APR. Example: $5,000 over 24 months at 14.99% APR is 24 payments of $242.43. Checking your rate uses a soft credit inquiry and will not affect your credit score.\nFooter: Subject to credit approval. Not all applicants will qualify for the lowest rate.",
       },
     ],
   },
@@ -767,10 +766,10 @@ const ASSETS: Asset[] = [
         reviewer: "casey",
         claimAfter: 52,
         decideAfter: 6,
-        decisionNotes: "Approved. The disclosure read-out at the end is fine for radio.",
+        decisionNotes:
+          "Approved. The disclosure read-out at the end is fine for radio.",
         ai: "likely",
-        copy:
-          "Got high-interest debt? A ClearPath personal loan rolls it into one fixed monthly payment. Rates from 7.49% APR. Check your rate at clearpath dot example. Subject to credit approval; not all applicants qualify for the lowest rate.",
+        copy: "Got high-interest debt? A ClearPath personal loan rolls it into one fixed monthly payment. Rates from 7.49% APR. Check your rate at clearpath dot example. Subject to credit approval; not all applicants qualify for the lowest rate.",
         notes: "Local radio, 30-second host read.",
       },
     ],
@@ -789,10 +788,10 @@ const ASSETS: Asset[] = [
         claimAfter: 4,
         decideAfter: 1,
         decisionNotes:
-          "\"Save thousands\" implies a guaranteed saving. Savings depend on the borrower's existing rates; please show it as an example with assumptions or remove it.",
+          '"Save thousands" implies a guaranteed saving. Savings depend on the borrower\'s existing rates; please show it as an example with assumptions or remove it.',
         ai: {
           verdict: "unlikely_to_pass",
-          summary: "\"Save thousands\" is an unqualified savings claim.",
+          summary: '"Save thousands" is an unqualified savings claim.',
           issues: [
             issue(
               "blocking",
@@ -802,14 +801,12 @@ const ASSETS: Asset[] = [
             ),
           ],
         },
-        copy:
-          "Subject: Save thousands on your debt\n\nCombine your credit card balances into one ClearPath personal loan and save thousands in interest. Fixed rates from 7.49% APR. Subject to credit approval.",
+        copy: "Subject: Save thousands on your debt\n\nCombine your credit card balances into one ClearPath personal loan and save thousands in interest. Fixed rates from 7.49% APR. Subject to credit approval.",
       },
       {
         at: ago(0, 1),
         state: "draft",
-        copy:
-          "Subject: One fixed payment for your card balances\n\nCombine your credit card balances into one ClearPath personal loan. Example: [worked example with assumptions]. Fixed rates from 7.49% APR. Subject to credit approval.",
+        copy: "Subject: One fixed payment for your card balances\n\nCombine your credit card balances into one ClearPath personal loan. Example: [worked example with assumptions]. Fixed rates from 7.49% APR. Subject to credit approval.",
         notes: "Reworking the savings claim as an example.",
       },
     ],
@@ -828,10 +825,9 @@ const ASSETS: Asset[] = [
         claimAfter: 14,
         decideAfter: 1,
         decisionNotes:
-          "Marketing texts need opt-out language (\"Reply STOP to opt out\") and should only go to customers who consented to texts. Please add the opt-out and confirm the list source in the notes.",
+          'Marketing texts need opt-out language ("Reply STOP to opt out") and should only go to customers who consented to texts. Please add the opt-out and confirm the list source in the notes.',
         ai: "likely",
-        copy:
-          "ClearPath: You're pre-qualified to check your personal loan rate. Rates from 7.49% APR. Subject to credit approval. clearpath.example/loan",
+        copy: "ClearPath: You're pre-qualified to check your personal loan rate. Rates from 7.49% APR. Subject to credit approval. clearpath.example/loan",
         notes: "SMS to existing customers.",
       },
     ],
@@ -853,8 +849,7 @@ const ASSETS: Asset[] = [
         decideAfter: 2,
         decisionNotes: "Approved.",
         ai: "likely",
-        copy:
-          "Subject: See how much home you could afford\n\nGet prequalified for a ClearPath mortgage in minutes. Prequalifying uses a soft credit inquiry, so it won't affect your credit score. Prequalification is not a commitment to lend; final approval depends on a full application and credit review.\n\nClearPath Financial, NMLS ID 1234567. Equal Housing Lender.",
+        copy: "Subject: See how much home you could afford\n\nGet prequalified for a ClearPath mortgage in minutes. Prequalifying uses a soft credit inquiry, so it won't affect your credit score. Prequalification is not a commitment to lend; final approval depends on a full application and credit review.\n\nClearPath Financial, NMLS ID 1234567. Equal Housing Lender.",
       },
     ],
   },
@@ -872,7 +867,7 @@ const ASSETS: Asset[] = [
         claimAfter: 9,
         decideAfter: 1,
         decisionNotes:
-          "Missing the Equal Housing Lender statement and our NMLS ID, which mortgage ads always need. \"Get approved\" should be \"get prequalified\".",
+          'Missing the Equal Housing Lender statement and our NMLS ID, which mortgage ads always need. "Get approved" should be "get prequalified".',
         ai: {
           verdict: "unlikely_to_pass",
           summary:
@@ -882,19 +877,19 @@ const ASSETS: Asset[] = [
               "blocking",
               "Get approved for your first home",
               "Describes a prequalification product as an approval.",
-              "Say \"Get prequalified\".",
+              'Say "Get prequalified".',
             ),
             issue(
               "blocking",
               "",
               "No Equal Housing Lender statement or NMLS ID.",
-              "Add \"ClearPath Financial, NMLS ID 1234567. Equal Housing Lender.\"",
+              'Add "ClearPath Financial, NMLS ID 1234567. Equal Housing Lender."',
             ),
           ],
         },
-        copy:
-          "Get approved for your first home with ClearPath. Takes minutes, no credit impact. Link in bio.",
-        notes: "Paid Instagram story + feed post. Submitting anyway to get feedback on the hook.",
+        copy: "Get approved for your first home with ClearPath. Takes minutes, no credit impact. Link in bio.",
+        notes:
+          "Paid Instagram story + feed post. Submitting anyway to get feedback on the hook.",
         banners: [
           {
             key: "first-home-story",
@@ -914,8 +909,7 @@ const ASSETS: Asset[] = [
         decideAfter: 1,
         decisionNotes: "Approved, thanks for the quick turnaround.",
         ai: "likely",
-        copy:
-          "Get prequalified for your first home with ClearPath. Takes minutes and uses a soft credit check, so there's no impact on your score. Prequalification isn't a commitment to lend. ClearPath Financial, NMLS ID 1234567. Equal Housing Lender.",
+        copy: "Get prequalified for your first home with ClearPath. Takes minutes and uses a soft credit check, so there's no impact on your score. Prequalification isn't a commitment to lend. ClearPath Financial, NMLS ID 1234567. Equal Housing Lender.",
         notes: "Fixed per Casey's notes.",
         banners: [
           {
@@ -924,7 +918,8 @@ const ASSETS: Asset[] = [
             background: "#1e3a8a",
             headline: "Get prequalified for your first home",
             subhead: "Minutes, with a soft credit check",
-            fineprint: "Not a commitment to lend. NMLS ID 1234567. Equal Housing Lender.",
+            fineprint:
+              "Not a commitment to lend. NMLS ID 1234567. Equal Housing Lender.",
           },
         ],
       },
@@ -943,7 +938,8 @@ const ASSETS: Asset[] = [
         state: "in_review",
         reviewer: "jordan",
         claimAfter: 5,
-        draftNotes: "Check HomeBuyerHQ's comp structure with legal before approving (RESPA).",
+        draftNotes:
+          "Check HomeBuyerHQ's comp structure with legal before approving (RESPA).",
         ai: {
           verdict: "likely_to_pass",
           summary:
@@ -952,14 +948,14 @@ const ASSETS: Asset[] = [
             issue(
               "minor",
               "Partner",
-              "\"Partner\" alone may not make the paid relationship clear to readers.",
-              "Use \"Sponsored by ClearPath Financial\" instead.",
+              '"Partner" alone may not make the paid relationship clear to readers.',
+              'Use "Sponsored by ClearPath Financial" instead.',
             ),
           ],
         },
-        copy:
-          "Partner: See what you could afford with ClearPath Financial. Get prequalified in minutes with a soft credit check that won't affect your score. Prequalification is not a commitment to lend. NMLS ID 1234567. Equal Housing Lender.",
-        notes: "Sponsored module under HomeBuyerHQ's affordability calculator. Paid flat monthly fee, not per lead.",
+        copy: "Partner: See what you could afford with ClearPath Financial. Get prequalified in minutes with a soft credit check that won't affect your score. Prequalification is not a commitment to lend. NMLS ID 1234567. Equal Housing Lender.",
+        notes:
+          "Sponsored module under HomeBuyerHQ's affordability calculator. Paid flat monthly fee, not per lead.",
       },
     ],
   },
@@ -976,19 +972,19 @@ const ASSETS: Asset[] = [
         ai: {
           verdict: "unlikely_to_pass",
           summary:
-            "\"Lock in today's low rate\" implies a rate lock, which a prequalification does not provide.",
+            '"Lock in today\'s low rate" implies a rate lock, which a prequalification does not provide.',
           issues: [
             issue(
               "blocking",
               "Lock in today's low rate",
               "Prequalification does not lock a rate; this misdescribes the product.",
-              "Use \"See today's refinance rates\".",
+              'Use "See today\'s refinance rates".',
             ),
           ],
         },
-        copy:
-          "Headline 1: Refinance with ClearPath\nHeadline 2: Lock in today's low rate\nDescription: Get prequalified in minutes. NMLS ID 1234567. Equal Housing Lender.",
-        notes: "Legal approved \"lock in\" language last quarter for the purchase campaign; reusing it here.",
+        copy: "Headline 1: Refinance with ClearPath\nHeadline 2: Lock in today's low rate\nDescription: Get prequalified in minutes. NMLS ID 1234567. Equal Housing Lender.",
+        notes:
+          'Legal approved "lock in" language last quarter for the purchase campaign; reusing it here.',
       },
     ],
   },
@@ -1007,8 +1003,7 @@ const ASSETS: Asset[] = [
         decideAfter: 1,
         decisionNotes: "Approved.",
         ai: "likely",
-        copy:
-          "Front: Ready to buy? See how much you could borrow.\nBack: Prequalify with ClearPath in minutes using a soft credit inquiry. Prequalification is not a commitment to lend. ClearPath Financial, NMLS ID 1234567. Equal Housing Lender.",
+        copy: "Front: Ready to buy? See how much you could borrow.\nBack: Prequalify with ClearPath in minutes using a soft credit inquiry. Prequalification is not a commitment to lend. ClearPath Financial, NMLS ID 1234567. Equal Housing Lender.",
         banners: [
           {
             key: "prequal-postcard-front",
@@ -1033,8 +1028,7 @@ const ASSETS: Asset[] = [
         at: ago(1, 2),
         state: "pending",
         ai: "likely",
-        copy:
-          "VO (15s): Buying a home starts with knowing your budget. Prequalify with ClearPath in minutes, with a soft credit check that won't affect your score. On-screen: Prequalification is not a commitment to lend. NMLS ID 1234567. Equal Housing Lender.",
+        copy: "VO (15s): Buying a home starts with knowing your budget. Prequalify with ClearPath in minutes, with a soft credit check that won't affect your score. On-screen: Prequalification is not a commitment to lend. NMLS ID 1234567. Equal Housing Lender.",
         notes: "YouTube pre-roll, skippable, 15 seconds.",
       },
     ],
@@ -1049,8 +1043,7 @@ const ASSETS: Asset[] = [
       {
         at: ago(1, 0),
         state: "draft",
-        copy:
-          "Hero: Find out what you can afford.\nBody: [Waiting on new rate table from product]\nFooter: ClearPath Financial, NMLS ID 1234567. Equal Housing Lender.",
+        copy: "Hero: Find out what you can afford.\nBody: [Waiting on new rate table from product]\nFooter: ClearPath Financial, NMLS ID 1234567. Equal Housing Lender.",
       },
     ],
   },
@@ -1078,7 +1071,7 @@ const ASSETS: Asset[] = [
               "blocking",
               "You're approved!",
               "Presents prequalification as an approval.",
-              "Use \"See if you prequalify\".",
+              'Use "See if you prequalify".',
               "spring-728x90.png",
             ),
             issue(
@@ -1260,9 +1253,12 @@ async function main() {
 
     // Replace the previous run's demo data. Deleting an asset cascades to
     // its requests, files, automated review results and notifications.
-    await db
-      .delete(reviewAssets)
-      .where(inArray(reviewAssets.id, ASSETS.map((a) => demoId(a.key))));
+    await db.delete(reviewAssets).where(
+      inArray(
+        reviewAssets.id,
+        ASSETS.map((a) => demoId(a.key)),
+      ),
+    );
     // Earlier runs on content that was then changed are not attached to a
     // request, so they are not removed by the cascade above.
     await db
@@ -1309,6 +1305,10 @@ async function main() {
 
         for (const [index, version] of asset.versions.entries()) {
           const requestId = demoId(`${asset.key}:v${index + 1}`);
+          const requiredEdits =
+            version.state === "approved"
+              ? REQUIRED_EDITS[asset.key]
+              : undefined;
           const reviewer = version.reviewer ? person(version.reviewer) : null;
           const claimedAt =
             reviewer && version.claimAfter !== undefined
@@ -1334,7 +1334,8 @@ async function main() {
             claimedBy: reviewer?.id ?? null,
             claimedAt,
             decidedAt,
-            decisionNotes: version.decisionNotes ?? "",
+            decisionNotes: requiredEdits ?? version.decisionNotes ?? "",
+            withRequiredEdits: requiredEdits !== undefined,
             draftNotes: version.draftNotes ?? "",
           });
           requestCount += 1;
@@ -1343,7 +1344,9 @@ async function main() {
           // Banners
           const keys: string[] = [];
           if (files) {
-            for (const [position, banner] of (version.banners ?? []).entries()) {
+            for (const [position, banner] of (
+              version.banners ?? []
+            ).entries()) {
               let stored = uploaded.get(banner.key);
               if (!stored) {
                 const png = await renderBanner(banner);
@@ -1429,12 +1432,20 @@ async function main() {
             await tx.insert(notifications).values({
               userId: owner.id,
               reviewRequestId: requestId,
-              heading: approved
-                ? "Your request was approved"
-                : "Your request was rejected",
+              heading: requiredEdits
+                ? "Your request was approved with required edits"
+                : approved
+                  ? "Your request was approved"
+                  : "Your request was rejected",
               body:
-                `“${asset.title}” (version ${index + 1}) was ${version.state} by ${reviewer.name}.` +
-                (approved ? "" : " Open it to read their notes and resubmit."),
+                `“${asset.title}” (version ${index + 1}) was ${
+                  requiredEdits ? "approved with required edits" : version.state
+                } by ${reviewer.name}.` +
+                (requiredEdits
+                  ? " Make the edits in their notes before publishing; it does not need another review."
+                  : approved
+                    ? ""
+                    : " Open it to read their notes and resubmit."),
               status:
                 NOW - decidedAt.getTime() < 3 * 24 * 3_600_000
                   ? "open"

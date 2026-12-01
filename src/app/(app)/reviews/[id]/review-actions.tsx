@@ -215,18 +215,32 @@ export function DecisionForm({
       });
       return;
     }
-    if (intent !== "approved" && intent !== "rejected") return;
+    if (
+      intent !== "approved" &&
+      intent !== "approvedWithEdits" &&
+      intent !== "rejected"
+    ) {
+      return;
+    }
 
     const trimmed = notes.trim();
     if (intent === "rejected" && !trimmed) {
       setError("Add notes explaining why this is rejected.");
       return;
     }
+    if (intent === "approvedWithEdits" && !trimmed) {
+      setError("List the edits the marketer must make before publishing.");
+      return;
+    }
 
     await run(intent, `/api/reviews/${reviewId}/decision`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ decision: intent, notes: trimmed }),
+      body: JSON.stringify({
+        decision: intent === "rejected" ? "rejected" : "approved",
+        notes: trimmed,
+        requiredEdits: intent === "approvedWithEdits",
+      }),
     });
   }
 
@@ -237,7 +251,8 @@ export function DecisionForm({
           Decision notes
         </label>
         <p className="text-sm text-zinc-600">
-          Required to reject, optional to approve.
+          Required to reject or to approve with edits (list the edits), optional
+          to approve.
         </p>
         <textarea
           id="decision-notes"
@@ -262,6 +277,18 @@ export function DecisionForm({
           className="rounded-md bg-emerald-700 px-3 py-2 text-sm font-medium text-white hover:bg-emerald-800 disabled:opacity-50"
         >
           {pending === "approved" ? "Approving…" : "Approve"}
+        </button>
+        <button
+          type="submit"
+          name="intent"
+          value="approvedWithEdits"
+          disabled={busy}
+          title="Approve on condition that the edits in the notes are made before publishing, without another review"
+          className="rounded-md border border-emerald-700 bg-white px-3 py-2 text-sm font-medium text-emerald-800 hover:bg-emerald-50 disabled:opacity-50"
+        >
+          {pending === "approvedWithEdits"
+            ? "Approving…"
+            : "Approve with edits"}
         </button>
         <button
           type="submit"

@@ -81,6 +81,7 @@ function selectReviews(where: SQL | undefined, ...orderBy: SQL[]) {
       affiliateName: reviewAssets.affiliateName,
       neededBy: reviewAssets.neededBy,
       status: reviewRequests.status,
+      withRequiredEdits: reviewRequests.withRequiredEdits,
       createdAt: reviewRequests.createdAt,
       updatedAt: reviewRequests.updatedAt,
       claimedAt: reviewRequests.claimedAt,
@@ -283,6 +284,7 @@ export async function getReview(id: string, viewer: CurrentUser) {
       claimedAt: reviewRequests.claimedAt,
       decidedAt: reviewRequests.decidedAt,
       decisionNotes: reviewRequests.decisionNotes,
+      withRequiredEdits: reviewRequests.withRequiredEdits,
       draftNotes: reviewRequests.draftNotes,
     })
     .from(reviewRequests)
@@ -329,6 +331,7 @@ export async function getReview(id: string, viewer: CurrentUser) {
         reviewer: reviewer.name,
         decidedAt: reviewRequests.decidedAt,
         decisionNotes: reviewRequests.decisionNotes,
+        withRequiredEdits: reviewRequests.withRequiredEdits,
       })
       .from(reviewRequests)
       .innerJoin(submitter, eq(submitter.id, reviewRequests.createdBy))
@@ -1244,6 +1247,11 @@ export async function decideReview(
   id: string,
   decision: ReviewDecision,
   notes: string,
+  /**
+   * Approve on condition that the edits listed in `notes` are made before
+   * publishing, instead of rejecting and reviewing another version.
+   */
+  withRequiredEdits = false,
 ): Promise<WorkflowResult> {
   assertCompliance(user);
 
@@ -1255,6 +1263,7 @@ export async function decideReview(
       .set({
         status: decision,
         decisionNotes: notes,
+        withRequiredEdits: decision === "approved" && withRequiredEdits,
         draftNotes: "",
         decidedAt: sql`now()`,
         updatedAt: sql`now()`,
@@ -1278,18 +1287,24 @@ export async function decideReview(
       .from(reviewAssets)
       .where(eq(reviewAssets.id, request.assetId));
 
+    const withEdits = decision === "approved" && withRequiredEdits;
     await createNotification(tx, {
       userId: request.submitterId,
       reviewRequestId: id,
-      heading:
-        decision === "approved"
+      heading: withEdits
+        ? "Your request was approved with required edits"
+        : decision === "approved"
           ? "Your request was approved"
           : "Your request was rejected",
       body:
-        `\u201c${asset.title}\u201d (version ${request.version}) was ${decision} by ${user.name}.` +
-        (decision === "rejected"
-          ? " Open it to read their notes and resubmit."
-          : ""),
+        `\u201c${asset.title}\u201d (version ${request.version}) was ${
+          withEdits ? "approved with required edits" : decision
+        } by ${user.name}.` +
+        (withEdits
+          ? " Make the edits in their notes before publishing; it does not need another review."
+          : decision === "rejected"
+            ? " Open it to read their notes and resubmit."
+            : ""),
     });
     return true;
   });

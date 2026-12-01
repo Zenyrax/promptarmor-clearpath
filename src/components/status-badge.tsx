@@ -10,12 +10,24 @@ const STYLES: Record<ReviewStatus, string> = {
   rejected: "bg-red-50 text-red-800 ring-red-600/20",
 };
 
-export function StatusBadge({ status }: { status: ReviewStatus }) {
+/**
+ * `withRequiredEdits` marks an approval that came with edits to make before
+ * publishing: still an approval, labelled so it is not mistaken for a clean
+ * one.
+ */
+export function StatusBadge({
+  status,
+  withRequiredEdits = false,
+}: {
+  status: ReviewStatus;
+  withRequiredEdits?: boolean;
+}) {
+  const withEdits = status === "approved" && withRequiredEdits;
   return (
     <span
       className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap ring-1 ring-inset ${STYLES[status]}`}
     >
-      {STATUS_LABELS[status]}
+      {withEdits ? "Approved with edits" : STATUS_LABELS[status]}
     </span>
   );
 }

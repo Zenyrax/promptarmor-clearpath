@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   bigint,
+  boolean,
   date,
   index,
   integer,
@@ -149,6 +150,9 @@ export const reviewRequests = pgTable(
     claimedAt: timestamp("claimed_at", { withTimezone: true }),
     decidedAt: timestamp("decided_at", { withTimezone: true }),
     decisionNotes: text("decision_notes").notNull().default(""),
+    // An approval on condition that the marketer makes the edits listed in
+    // the decision notes before publishing. No new version is reviewed.
+    withRequiredEdits: boolean("with_required_edits").notNull().default(false),
     // The claiming reviewer's unfinished notes, saved while they are still
     // reviewing. Private to them; cleared when they decide or release.
     draftNotes: text("draft_notes").notNull().default(""),

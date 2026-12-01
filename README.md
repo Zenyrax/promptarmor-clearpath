@@ -120,6 +120,12 @@ version. An asset can have only one request awaiting a decision at a time.
   notified and their unsent draft notes are discarded. It only succeeds if
   the person the reviewer saw holding the claim still holds it.
 - Rejecting requires notes; approving accepts them optionally.
+- **Approve with edits** approves on condition that the marketer makes the
+  edits listed in the notes (required) before publishing, instead of
+  rejecting for a small fix and reviewing another version. It is still an
+  approval (`status` is `approved`, with `with_required_edits` set): it shows
+  as "Approved with edits", the notes appear as "Required edits before
+  publishing", the marketer is notified, and nothing comes back for review.
 - While reviewing, the claimer can **save their notes as a draft** and come
   back to them. Draft notes are visible only to that reviewer, and are
   cleared when they decide or release the claim.
@@ -266,7 +272,8 @@ Compliance has a **Metrics** page (`/metrics`, `src/lib/metrics.ts`):
   unclaimed one was submitted.
 - **Decisions** over the last 7, 30 (default) or 90 days, or all time:
   median turnaround (submission to decision), median wait to be claimed,
-  median review time (claim to decision), decisions approved and rejected,
+  median review time (claim to decision), decisions approved (and how many
+  with required edits) and rejected,
   the share of first versions approved, and the average version number at
   approval (1.0 means everything passed first time).
 - **Automated review:** runs per submitted request (every run in the
@@ -298,7 +305,7 @@ period, and taking over a claim restarts its review time.
 | `DELETE /api/reviews/[id]/claim` | the claimer | Release the claim |
 | `POST /api/reviews/[id]/take-over` | compliance | Take over another reviewer's claim; body `{ fromReviewerId }` |
 | `PUT /api/reviews/[id]/draft-notes` | the claimer | Save unfinished notes without deciding |
-| `POST /api/reviews/[id]/decision` | the claimer | Approve or reject, with notes |
+| `POST /api/reviews/[id]/decision` | the claimer | `{ decision: "approved" \| "rejected", notes, requiredEdits? }`: approve, approve with required edits (notes required), or reject (notes required) |
 | `POST /api/ai-checks` | marketer | Run the AI pre-check on material about to be submitted |
 | `GET /api/notifications` | signed in | Your own notifications (`?status=open` for unacknowledged only) |
 | `PATCH /api/notifications/[id]` | the recipient | Set `status` to `acknowledged` or `deleted` |

@@ -434,7 +434,10 @@ function ReviewsTable({
               {showStatusAndReviewer && (
                 <>
                   <td className="px-4 py-3">
-                    <StatusBadge status={review.status} />
+                    <StatusBadge
+                      status={review.status}
+                      withRequiredEdits={review.withRequiredEdits}
+                    />
                   </td>
                   <td className="px-4 py-3 whitespace-nowrap text-zinc-600">
                     {review.reviewer ?? (

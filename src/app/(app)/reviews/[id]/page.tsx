@@ -71,7 +71,10 @@ async function ReviewDetails({
         <h1 className="text-xl font-semibold tracking-tight wrap-anywhere">
           {review.title}
         </h1>
-        <StatusBadge status={review.status} />
+        <StatusBadge
+          status={review.status}
+          withRequiredEdits={review.withRequiredEdits}
+        />
       </div>
       <p className="mt-1 text-sm text-zinc-600">
         {review.productName} ·{" "}
@@ -259,7 +262,10 @@ async function ReviewDetails({
                         Version {entry.version}
                       </Link>
                     )}
-                    <StatusBadge status={entry.status} />
+                    <StatusBadge
+                      status={entry.status}
+                      withRequiredEdits={entry.withRequiredEdits}
+                    />
                     {current && (
                       <span className="text-xs text-zinc-500">
                         You are viewing this version
@@ -273,9 +279,11 @@ async function ReviewDetails({
                       <>
                         {" "}
                         ·{" "}
-                        {entry.status === "approved"
-                          ? "Approved"
-                          : "Rejected"}{" "}
+                        {entry.status !== "approved"
+                          ? "Rejected"
+                          : entry.withRequiredEdits
+                            ? "Approved with required edits"
+                            : "Approved"}{" "}
                         by {entry.reviewer} on{" "}
                         <DateTime date={entry.decidedAt} />
                       </>

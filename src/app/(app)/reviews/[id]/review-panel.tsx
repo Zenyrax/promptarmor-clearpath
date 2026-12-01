@@ -22,13 +22,18 @@ export function ReviewPanel({
 
   if (review.status === "approved" || review.status === "rejected") {
     const approved = review.status === "approved";
+    const withEdits = approved && review.withRequiredEdits;
     body = (
       <>
         <p className="text-sm">
           <span
             className={`font-medium ${approved ? "text-emerald-800" : "text-red-800"}`}
           >
-            {approved ? "Approved" : "Rejected"}
+            {withEdits
+              ? "Approved with required edits"
+              : approved
+                ? "Approved"
+                : "Rejected"}
           </span>{" "}
           by {reviewer}
           {review.decidedAt && (
@@ -38,7 +43,21 @@ export function ReviewPanel({
             </>
           )}
         </p>
-        {review.decisionNotes ? (
+        {withEdits ? (
+          <div className="mt-3 rounded-md border border-amber-200 bg-amber-50 p-3">
+            <p className="text-sm font-medium text-amber-900">
+              Required edits before publishing
+            </p>
+            <p className="mt-1 text-sm leading-6 whitespace-pre-wrap text-amber-950 wrap-anywhere">
+              {review.decisionNotes}
+            </p>
+            <p className="mt-2 text-xs text-amber-900">
+              {isCompliance
+                ? "The marketer makes these edits; it does not come back for another review."
+                : "Make these edits, then it can be published. It does not need another review."}
+            </p>
+          </div>
+        ) : review.decisionNotes ? (
           <p className="mt-2 text-sm leading-6 whitespace-pre-wrap wrap-anywhere">
             {review.decisionNotes}
           </p>

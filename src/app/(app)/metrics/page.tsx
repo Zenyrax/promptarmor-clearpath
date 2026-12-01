@@ -141,7 +141,11 @@ async function MetricsBody({ searchParams }: { searchParams: SearchParams }) {
             <Tile
               label="Decisions"
               value={String(metrics.decisions)}
-              detail={`${metrics.approved} approved, ${metrics.rejected} rejected`}
+              detail={`${metrics.approved} approved${
+                metrics.approvedWithEdits > 0
+                  ? ` (${metrics.approvedWithEdits} with edits)`
+                  : ""
+              }, ${metrics.rejected} rejected`}
             />
             <Tile
               label="Approved on the first version"
